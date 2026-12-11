@@ -1,6 +1,6 @@
 {
   "botName": "식단봇",
-  "updatedAt": "2026-12-10T08:55:20.659Z",
+  "updatedAt": "2026-12-11T10:27:26.372Z",
   "location": {
     "campus": "칠암캠퍼스",
     "restaurant": "학생식당",
@@ -40,7 +40,7 @@
   "menus": {
     "2026-11-30": {
       "weekday": "월",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-03",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-04",
       "breakfast": [
         "(천원의 아침밥)",
         "잡채밥",
@@ -82,7 +82,7 @@
     },
     "2026-12-01": {
       "weekday": "화",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-03",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-04",
       "breakfast": [
         "(천원의 아침밥)",
         "제육덮밥",
@@ -125,7 +125,7 @@
     },
     "2026-12-02": {
       "weekday": "수",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-03",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-04",
       "breakfast": [
         "(천원의 아침밥)",
         "베트남쌀국수",
@@ -167,7 +167,7 @@
     },
     "2026-12-03": {
       "weekday": "목",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-03",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-04",
       "breakfast": [
         "(천원의 아침밥)",
         "오리훈제볶음밥",
@@ -211,7 +211,7 @@
     },
     "2026-12-04": {
       "weekday": "금",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-03",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-04",
       "breakfast": [
         "(천원의 아침밥)",
         "닭곰탕",
@@ -253,7 +253,7 @@
     },
     "2026-12-05": {
       "weekday": "토",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-03",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-04",
       "breakfast": [],
       "lunch": [
         "쌀밥",
@@ -288,7 +288,7 @@
     },
     "2026-12-06": {
       "weekday": "일",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-03",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-04",
       "breakfast": [],
       "lunch": [
         "쌀밥",
@@ -323,7 +323,7 @@
     },
     "2026-12-07": {
       "weekday": "월",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-10",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-11",
       "breakfast": [
         "(천원의 아침밥)",
         "스팸마요덮밥",
@@ -364,7 +364,7 @@
     },
     "2026-12-08": {
       "weekday": "화",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-10",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-11",
       "breakfast": [
         "(천원의 아침밥)",
         "나가사끼짬뽕",
@@ -406,7 +406,7 @@
     },
     "2026-12-09": {
       "weekday": "수",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-10",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-11",
       "breakfast": [
         "(천원의 아침밥)",
         "꼬지어묵탕",
@@ -448,7 +448,7 @@
     },
     "2026-12-10": {
       "weekday": "목",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-10",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-11",
       "breakfast": [
         "(천원의 아침밥)",
         "김치볶음밥",
@@ -490,7 +490,7 @@
     },
     "2026-12-11": {
       "weekday": "금",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-10",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-11",
       "breakfast": [
         "(천원의 아침밥)",
         "돈까스/소스",
@@ -531,7 +531,7 @@
     },
     "2026-12-12": {
       "weekday": "토",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-10",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-11",
       "breakfast": [],
       "lunch": [
         "쌀밥",
@@ -564,7 +564,7 @@
     },
     "2026-12-13": {
       "weekday": "일",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-10",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-11",
       "breakfast": [],
       "lunch": [
         "쌀밥",
@@ -598,49 +598,230 @@
     },
     "2026-12-14": {
       "weekday": "월",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-17",
-      "breakfast": [],
-      "lunch": [],
-      "dinner": []
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-18",
+      "breakfast": [
+        "(천원의 아침밥)",
+        "한국식마라탕",
+        "(⑤,⑥,⑨,⑩,⑯)",
+        "오징어야채핫바",
+        "(⑤,⑥,⑰)",
+        "샤인라임쥬스"
+      ],
+      "lunch": [
+        "쌀밥",
+        "참치김치찌개",
+        "(②,⑤,⑥,⑨,⑫,⑮,⑯,⑱)",
+        "마크니커리",
+        "(②,⑤,⑥,⑩,⑫)",
+        "자색고구마고로케",
+        "(⑤,⑥)",
+        "고들빼기지",
+        "참나물무침",
+        "(⑤,⑥)",
+        "깍두기/캐플쥬스",
+        "(②,⑤,⑥,⑨,⑫,⑮,⑯,⑱)"
+      ],
+      "dinner": [
+        "쌀밥",
+        "청양초시락국",
+        "(⑤,⑥)",
+        "닭가슴살감자조림",
+        "(⑤,⑥,⑮)",
+        "새우링튀김",
+        "(①,②,⑤,⑥,⑨)",
+        "부추적채겉절이",
+        "(⑤,⑥)",
+        "포기김치",
+        "(⑤,⑨,⑮)",
+        "쥬시쿨",
+        "(②)"
+      ]
     },
     "2026-12-15": {
       "weekday": "화",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-17",
-      "breakfast": [],
-      "lunch": [],
-      "dinner": []
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-18",
+      "breakfast": [
+        "(아침의 행복-무료)",
+        "매생이생선치즈돈까스",
+        "(②,⑤,⑥)",
+        "마카로니샐럿",
+        "(⑤,⑥,⑫,⑱)",
+        "곤약젤리"
+      ],
+      "lunch": [
+        "쌀밥",
+        "소고기미역국",
+        "(⑤,⑥,⑯)",
+        "고등어김치조림",
+        "(②,⑤,⑥,⑨,⑫,⑮,⑯,⑱)",
+        "돈육볼카츠",
+        "(②,⑤,⑥,⑩,⑱)",
+        "느타리버섯볶음",
+        "(⑤,⑥)",
+        "일미양배추무침",
+        "(⑤,⑥)",
+        "포기김치/과일음료",
+        "(⑤,⑨,⑮)/(②,⑤)"
+      ],
+      "dinner": [
+        "쌀밥",
+        "북어포해장국",
+        "(⑤,⑥)",
+        "콩불볶음",
+        "(⑤,⑥,⑩)",
+        "메밀전병",
+        "(②,③,⑤,⑥,⑩,⑯,⑱)",
+        "방풍나물",
+        "(⑤,⑥)",
+        "포기김치",
+        "(⑤,⑨,⑮)",
+        "진콩두유",
+        "(⑤)"
+      ]
     },
     "2026-12-16": {
       "weekday": "수",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-17",
-      "breakfast": [],
-      "lunch": [],
-      "dinner": []
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-18",
+      "breakfast": [
+        "(아침의 행복-무료)",
+        "설렁탕",
+        "(①,②,⑤,⑥,⑯)",
+        "김치전",
+        "(⑤,⑥,⑨,⑯)",
+        "립톤아이스티",
+        "(⑥,⑪)"
+      ],
+      "lunch": [
+        "쌀밥",
+        "표고된장국",
+        "(⑤,⑥)",
+        "훈제오리부추볶음",
+        "(⑤,⑥)",
+        "모듬강정",
+        "(⑤,⑥,⑨,⑩,⑮,⑯)",
+        "쌈무",
+        "(⑬)",
+        "상추겉절이",
+        "(⑤,⑥)",
+        "포기김치/애플망고",
+        "(⑤,⑨,⑮)/"
+      ],
+      "dinner": [
+        "쌀밥",
+        "낙지연포탕",
+        "(⑤,⑥)",
+        "갈릭함박스테이크",
+        "(②,⑤,⑥,⑩,⑮,⑯⑱)",
+        "골뱅이초무침",
+        "(⑤,⑥)",
+        "단배추나물",
+        "(⑤,⑥)",
+        "포기김치",
+        "(⑤,⑨,⑮)",
+        "오미자",
+        "(③)"
+      ]
     },
     "2026-12-17": {
       "weekday": "목",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-17",
-      "breakfast": [],
-      "lunch": [],
-      "dinner": []
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-18",
+      "breakfast": [
+        "(아침의 행복-무료)",
+        "광향문불향짬뽕",
+        "(⑤,⑥,⑰,⑱)",
+        "목화솜탕수",
+        "(②,⑤,⑥,⑫)",
+        "초코바/음료",
+        "(①,②,⑤)/(①,②,③,⑤)"
+      ],
+      "lunch": [
+        "쌀밥",
+        "일식된장국",
+        "(⑤,⑥)",
+        "통살치킨까스",
+        "(②,⑤,⑥,⑩)",
+        "우민찌두부조림",
+        "(⑤,⑥,⑯)",
+        "단호박범벅",
+        "(①,⑤,⑥)",
+        "오복지",
+        "(⑤,⑥)",
+        "포기김치/음료",
+        "(⑤,⑨,⑮)/(②,⑤)"
+      ],
+      "dinner": [
+        "쌀밥",
+        "해물보탕국",
+        "(⑤,⑥,⑰,⑱)",
+        "돈육두루치기",
+        "(⑤,⑥,⑩)",
+        "김말이튀김",
+        "(⑤,⑥,⑯)",
+        "상추파채무침",
+        "(⑤,⑥)",
+        "포기김치",
+        "(⑤,⑨,⑮)",
+        "지마구",
+        "(⑤,⑥)"
+      ]
     },
     "2026-12-18": {
       "weekday": "금",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-17",
-      "breakfast": [],
-      "lunch": [],
-      "dinner": []
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-18",
+      "breakfast": [
+        "(아침의 행복-무료)",
+        "오므라이스",
+        "(①,②,⑤,⑥,⑫,⑬,⑯)",
+        "회오리감자",
+        "(⑤,⑥)",
+        "고단백매일두유",
+        "(⑤)"
+      ],
+      "lunch": [
+        "흑미밥",
+        "얼큰알탕",
+        "(⑤,⑥)",
+        "청경채소불고기",
+        "(⑤,⑥,⑯)",
+        "멘보샤",
+        "(⑤,⑥,⑨)",
+        "뮤즐리실치볶음",
+        "(⑤,⑥)",
+        "치커리겉절이",
+        "(⑤,⑥)",
+        "포기김치/컵매실",
+        "(⑤,⑨,⑮)/(③)"
+      ],
+      "dinner": [
+        "쌀밥",
+        "시금치된장국",
+        "(⑤,⑥)",
+        "쭈꾸미떡볶음",
+        "(⑤,⑥)",
+        "새우감자크로켓",
+        "(⑤,⑥,⑨)",
+        "천사채마요샐럿",
+        "(①,⑤)",
+        "포기김치",
+        "(⑤,⑨,⑮)",
+        "제주백년초"
+      ]
     },
     "2026-12-19": {
       "weekday": "토",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-17",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-18",
       "breakfast": [],
-      "lunch": [],
+      "lunch": [
+        "2026년 2학기 생활관 관생 급식은",
+        "18일 석식까지 진행됩니다.",
+        "겨울방학 기간",
+        "식당 운영은 평일 중식만 합니다."
+      ],
       "dinner": []
     },
     "2026-12-20": {
       "weekday": "일",
-      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-17",
+      "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-18",
       "breakfast": [],
       "lunch": [],
       "dinner": []
