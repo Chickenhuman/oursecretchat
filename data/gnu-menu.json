@@ -1,6 +1,6 @@
 {
   "botName": "식단봇",
-  "updatedAt": "2026-12-23T00:35:52.264Z",
+  "updatedAt": "2026-12-23T08:56:20.960Z",
   "location": {
     "campus": "칠암캠퍼스",
     "restaurant": "학생식당",
@@ -396,42 +396,114 @@
       "weekday": "월",
       "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-30",
       "breakfast": [],
-      "lunch": [],
+      "lunch": [
+        "쌀밥",
+        "쑥갓꽃게탕",
+        "(⑤,⑥)",
+        "피쉬엔칩스",
+        "(⑤,⑥,⑨)",
+        "토마토양송이파스타",
+        "(②,⑤,⑥,⑫,⑯)",
+        "모듬샐러드/오리D",
+        "/(⑤,⑥,⑬)",
+        "오이피클",
+        "깍두기",
+        "(②,⑤,⑥,⑨,⑫,⑮,⑯,⑱)",
+        "딸기우유",
+        "(②)"
+      ],
       "dinner": []
     },
     "2026-12-29": {
       "weekday": "화",
       "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-30",
       "breakfast": [],
-      "lunch": [],
+      "lunch": [
+        "우민찌콩나물밥",
+        "(⑤,⑥,⑯)",
+        "청국장찌개",
+        "(⑤,⑥,⑩)",
+        "콩고기야채볶음",
+        "(⑤,⑥)",
+        "베이컨감자전",
+        "(①,②,⑤,⑥,⑨,",
+        "⑩,⑫,⑮,⑯,⑱)",
+        "오이양파생채",
+        "(⑤,⑥)",
+        "포기김치",
+        "(⑤,⑨,⑮)",
+        "런치타임"
+      ],
       "dinner": []
     },
     "2026-12-30": {
       "weekday": "수",
       "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-30",
-      "breakfast": [],
-      "lunch": [],
-      "dinner": []
+      "breakfast": [
+        "겨울방학 기간",
+        "식당 운영은 평일 중식만 합니다."
+      ],
+      "lunch": [
+        "쌀밥",
+        "감자맑은국",
+        "(⑤,⑥)",
+        "바비큐함박",
+        "(②,⑤,⑥,⑩,⑫,⑮,⑯,⑱)",
+        "피망고추잡채/꽃빵",
+        "(⑤,⑥,⑩)/(⑤,⑥)",
+        "꽃맛살샐럿",
+        "(①,⑤,⑥,⑧)",
+        "해초유자청무침",
+        "(⑤,⑥)",
+        "포기김치",
+        "(⑤,⑨,⑮)",
+        "한라봉감귤"
+      ],
+      "dinner": [
+        "겨울방학 기간",
+        "식당 운영은 평일 중식만 합니다."
+      ]
     },
     "2026-12-31": {
       "weekday": "목",
       "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-30",
       "breakfast": [],
-      "lunch": [],
+      "lunch": [
+        "쌀밥",
+        "사골떡국",
+        "(①,②,⑤,⑥,⑯)",
+        "언양식불고기",
+        "(②,⑤,⑥,⑩,⑫,⑮,⑯)",
+        "오징어초무침",
+        "(⑤,⑥,⑰)",
+        "애느타리볶음",
+        "(⑤,⑥)",
+        "시금치나물",
+        "(⑤,⑥)",
+        "포기김치",
+        "(⑤,⑨,⑮)",
+        "컵매실",
+        "(③)"
+      ],
       "dinner": []
     },
     "2027-01-01": {
       "weekday": "금",
       "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-30",
       "breakfast": [],
-      "lunch": [],
+      "lunch": [
+        "신정"
+      ],
       "dinner": []
     },
     "2027-01-02": {
       "weekday": "토",
       "sourceUrl": "https://www.gnu.ac.kr/main/ad/fm/foodmenu/selectFoodMenuView.do?schSysId=cdorm&mi=1342&restSeq=8&schDt=2026-12-30",
       "breakfast": [],
-      "lunch": [],
+      "lunch": [
+        "겨울방학 기간",
+        "식당 운영은 평일 중식만 합니다."
+      ],
       "dinner": []
     },
     "2027-01-03": {
