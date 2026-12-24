@@ -3,33 +3,46 @@
 const { getAllowedStarts, getLastSyllable } = require("./gameEngine");
 
 const BOT_UID = "bot";
-const BOT_NAME = "연습봇";
-// 상대가 이어갈 단어가 이보다 많은 단어를 골라 한방으로 끝나지 않게 한다.
-const FRIENDLY_CONTINUATIONS = 30;
+const BOT_NAMES = { easy: "초보봇", hard: "초인공지능" };
 const MISTAKE_AFTER_TURN = 6;
 const MISTAKE_CHANCE = 0.12;
+// 이어갈 단어가 이만큼은 있는 단어를 먼저 고른다. 봇이나 제시어 때문에 한방으로 끝나지 않게 한다.
+const FRIENDLY_CONTINUATIONS = { easy: 30, hard: 5 };
+const PROMPT_CONTINUATIONS = 100;
+const FREE_LENGTH_LIMIT = 4;
+
+function continuations(word, wordLength, dictionary, allowProperNouns) {
+  return dictionary.countWordsStartingWith(getAllowedStarts(getLastSyllable(word)), wordLength, allowProperNouns);
+}
+
+function pickRandom(items, random) {
+  return items[Math.floor(random() * items.length)] || "";
+}
 
 // 봇이 낼 단어를 고른다. 이을 단어가 없으면 빈 문자열을 돌려준다.
 function pickBotWord({ room, settings, dictionary, random = Math.random }) {
-  const { wordLength, allowProperNouns } = settings;
+  const { wordLength, allowProperNouns, botLevel } = settings;
   const used = new Set(room.usedWords || []);
   const starts = getAllowedStarts(getLastSyllable(room.lastWord));
-  const candidates = [...dictionary.load("words").words].filter((word) => (
-    (wordLength ? word.length === wordLength : word.length <= 4)
+  const maxLength = botLevel === "hard" ? Infinity : FREE_LENGTH_LIMIT;
+  const findIn = (name) => [...dictionary.load(name).words].filter((word) => (
+    (wordLength ? word.length === wordLength : word.length <= maxLength)
     && (!starts.length || starts.includes(word[0]))
     && !used.has(word)
   ));
+
+  let candidates = findIn("words");
+  // 초인공지능은 국어사전에 이을 단어가 없으면 고유명사까지 뒤진다.
+  if (!candidates.length && botLevel === "hard" && allowProperNouns) candidates = findIn("titles");
   if (!candidates.length) return "";
 
   const friendly = candidates.filter((word) => (
-    dictionary.countWordsStartingWith(getAllowedStarts(getLastSyllable(word)), wordLength, allowProperNouns)
-      >= FRIENDLY_CONTINUATIONS
+    continuations(word, wordLength, dictionary, allowProperNouns) >= FRIENDLY_CONTINUATIONS[botLevel]
   ));
-  const pool = friendly.length ? friendly : candidates;
-  const word = pool[Math.floor(random() * pool.length)];
+  const word = pickRandom(friendly.length ? friendly : candidates, random);
 
-  // 사람도 이길 수 있도록 가끔 그럴듯하지만 없는 단어를 낸다.
-  if (Number(room.turnNumber) > MISTAKE_AFTER_TURN && random() < MISTAKE_CHANCE) {
+  // 초보봇은 가끔 그럴듯하지만 없는 단어를 낸다.
+  if (botLevel === "easy" && Number(room.turnNumber) > MISTAKE_AFTER_TURN && random() < MISTAKE_CHANCE) {
     for (const last of "뽁쿵룽깡뿅") {
       const wrong = word.slice(0, -1) + last;
       if (!dictionary.hasWord(wrong, true)) return wrong;
@@ -38,4 +51,15 @@ function pickBotWord({ room, settings, dictionary, random = Math.random }) {
   return word;
 }
 
-module.exports = { BOT_NAME, BOT_UID, pickBotWord };
+// 판을 여는 제시어. 국어사전 단어 중 이어가기 쉬운 것만 고른다.
+function pickPromptWord({ settings, dictionary, random = Math.random }) {
+  const { wordLength } = settings;
+  const candidates = [...dictionary.load("words").words].filter((word) => (
+    (wordLength ? word.length === wordLength : word.length <= FREE_LENGTH_LIMIT)
+    && !word.endsWith("다")
+    && continuations(word, wordLength, dictionary, false) >= PROMPT_CONTINUATIONS
+  ));
+  return pickRandom(candidates, random);
+}
+
+module.exports = { BOT_NAMES, BOT_UID, pickBotWord, pickPromptWord };

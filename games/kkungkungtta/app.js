@@ -10,6 +10,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
 import { firebaseConfig } from "../../scripts/chat/config.js";
+import { isSoundOn, letterGap, slamWord, tick, toggleSound, unlockSound } from "./effects.js";
+import { fireEyes, isDoomed, placeRobot, setDoom } from "./doom.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -28,6 +30,7 @@ const callables = {
 const DEFAULT_SETTINGS = {
   wordLength: 3,
   allowProperNouns: true,
+  botLevel: "hard",
   baseTurnSeconds: 12,
   speedUpEnabled: true,
   speedUpEvery: 4,
@@ -45,6 +48,17 @@ const BOT_UID = "bot";
 
 const elements = {
   shell: document.getElementById("app-shell"),
+  soundButton: document.getElementById("sound-button"),
+  effects: document.getElementById("effects"),
+  rankingButton: document.getElementById("ranking-button"),
+  rankingScreen: document.getElementById("ranking-screen"),
+  rankingList: document.getElementById("ranking-list"),
+  resultScore: document.getElementById("result-score"),
+  setupRobot: document.getElementById("setup-robot"),
+  gameRobot: document.getElementById("game-robot"),
+  resultRobot: document.getElementById("result-robot"),
+  botField: document.getElementById("bot-field"),
+  botLevel: document.getElementById("bot-level"),
   backButton: document.getElementById("back-button"),
   titleScreen: document.getElementById("title-screen"),
   titleWord: document.getElementById("title-word"),
@@ -93,7 +107,7 @@ const elements = {
 };
 
 let currentUser = null;
-// title: 첫 화면, setup: 방 설정, room: 대기와 게임
+// title: 첫 화면, ranking: 기록, setup: 방 설정, room: 대기와 게임
 let screen = "title";
 let mode = "duo";
 let currentRoom = null;
@@ -120,6 +134,10 @@ let bestClockRttMs = Infinity;
 let myReady = false;
 let focusedSequence = null;
 let historyKey = "";
+let wordKey = "";
+let rankingUnsubscribe = null;
+let rankingBoards = null;
+let rankingBot = "hard";
 let feedbackTimer = null;
 
 function serverNow() {
@@ -177,6 +195,7 @@ function parseSettings(value) {
     wordLength: Number(value?.wordLength ?? DEFAULT_SETTINGS.wordLength),
     baseTurnSeconds: Number(value?.baseTurnSeconds ?? DEFAULT_SETTINGS.baseTurnSeconds),
     allowProperNouns: value?.allowProperNouns !== false,
+    botLevel: value?.botLevel === "easy" ? "easy" : "hard",
     speedUpEnabled: value?.speedUpEnabled !== false,
     speedUpEvery: Number(value?.speedUpEvery ?? DEFAULT_SETTINGS.speedUpEvery),
     speedUpSeconds: Number(value?.speedUpSeconds ?? DEFAULT_SETTINGS.speedUpSeconds),
@@ -194,6 +213,7 @@ function readSettingsForm() {
     wordLength: elements.wordLength.value,
     baseTurnSeconds: elements.baseTurnSeconds.value,
     allowProperNouns: elements.allowProperNouns.checked,
+    botLevel: elements.botLevel.value,
     speedUpEnabled: elements.speedUpEnabled.checked,
     speedUpEvery: elements.speedUpEvery.value,
     speedUpSeconds: elements.speedUpSeconds.value,
@@ -206,6 +226,8 @@ function fillSettingsForm(settingsInput) {
   elements.wordLength.value = String(settings.wordLength);
   elements.baseTurnSeconds.value = String(settings.baseTurnSeconds);
   elements.allowProperNouns.checked = settings.allowProperNouns;
+  elements.botLevel.value = settings.botLevel;
+  elements.botField.hidden = mode !== "solo";
   elements.speedUpEnabled.checked = settings.speedUpEnabled;
   elements.speedUpEvery.value = String(settings.speedUpEvery);
   elements.speedUpSeconds.value = String(settings.speedUpSeconds);
@@ -258,6 +280,10 @@ function isOnline(uid) {
   return serverNow() - lastSeenInRoom(playerFor(uid)) < PRESENCE_FRESH_MS;
 }
 
+function formatPoints(points) {
+  return `${(Number(points) || 0).toLocaleString()}점`;
+}
+
 function renderPlayers() {
   const players = currentRoom?.players || [];
   for (let index = 0; index < 2; index += 1) {
@@ -268,10 +294,11 @@ function renderPlayers() {
     const active = currentRoom?.status === "playing" && currentRoom.turnUid === player?.uid;
     card.classList.toggle("active", active);
     card.classList.toggle("ready", Boolean(player) && currentRoom.status !== "playing" && isReady(currentRoom, player.uid));
+    state.classList.toggle("score", currentRoom?.status === "playing");
     name.textContent = player?.name || "?";
     if (!player) state.textContent = "기다리는 중";
     else if (player.left) state.textContent = "나갔어요";
-    else if (active) state.textContent = player.uid === currentUser?.uid ? "지금 내 차례" : "단어 생각 중";
+    else if (currentRoom.status === "playing") state.textContent = formatPoints(currentRoom.scores?.[player.uid]);
     else if (currentRoom.status !== "playing" && isReady(currentRoom, player.uid)) state.textContent = "시작 눌렀어요";
     else state.textContent = isOnline(player.uid) ? "접속 중" : "자리 비움";
   }
@@ -283,36 +310,55 @@ const MARK_SVG = {
   wrong: '<svg role="img" aria-label="틀림" viewBox="0 0 32 32"><path d="M5 6L27 27M27 5L6 27"/></svg>',
 };
 
-// 받아쓰기 칸에 한 글자씩 쓴다. mode: next(이어갈 글자 강조), count(카운트다운), wrong(크게 X표)
-function setWordDisplay(word, mode = "") {
-  const chars = Array.from(word || "쿵쿵따");
+// 받아쓰기 칸에 한 글자씩 쓴다. mode: next(이어갈 글자 강조), count(카운트다운), wrong(크게 X표), empty(빈 칸)
+// 같은 단어를 다시 그리지 않으므로 연출은 단어가 바뀔 때 한 번만 나온다.
+function setWordDisplay(word, wordMode, { key = "", slam = false, points = 0, byBot = false } = {}) {
+  const nextKey = `${wordMode}|${word}|${key}`;
+  if (nextKey === wordKey) return;
+  wordKey = nextKey;
+  const chars = Array.from(word);
   elements.wordDisplay.textContent = "";
-  elements.wordDisplay.className = `word ${word ? mode : "placeholder"}`;
+  elements.wordDisplay.className = `word ${wordMode}`;
   elements.wordDisplay.style.setProperty("--n", String(chars.length));
+  elements.wordDisplay.style.setProperty("--cross-delay", `${letterGap(chars.length) * chars.length + 90}ms`);
   chars.forEach((char, index) => {
     const cell = document.createElement("span");
-    cell.textContent = char;
-    if (word && mode === "next" && index === chars.length - 1) cell.className = "next";
+    const letter = document.createElement("i");
+    letter.textContent = char.trim();
+    cell.appendChild(letter);
+    if (wordMode === "next" && index === chars.length - 1) cell.className = "next";
     elements.wordDisplay.appendChild(cell);
   });
-  if (word && mode === "wrong") elements.wordDisplay.insertAdjacentHTML("beforeend", CROSS_SVG);
+  if (wordMode === "wrong") elements.wordDisplay.insertAdjacentHTML("beforeend", CROSS_SVG);
+  if (slam) {
+    slamWord({ word: elements.wordDisplay, layer: elements.effects, shell: elements.shell, points, wrong: wordMode === "wrong" });
+    if (byBot && isDoomed()) fireEyes(elements.wordDisplay, elements.effects);
+  }
 }
 
-function renderHistory(words = [], wrongEntry = "") {
+function renderHistory(room, wrongEntry = "") {
+  const words = room?.usedWords || [];
+  const points = room?.wordPoints || [];
   const key = JSON.stringify([words, wrongEntry]);
   if (key === historyKey) return;
   historyKey = key;
   elements.history.textContent = "";
-  const entries = words.map((text) => ({ text, mark: "right" }));
-  if (wrongEntry) entries.push({ text: wrongEntry, mark: "wrong" });
-  entries.forEach(({ text, mark }, index) => {
+  const entries = words.map((text, index) => ({
+    text,
+    mark: "right",
+    note: points[index] ? `+${points[index].toLocaleString()}` : "제시어",
+  }));
+  if (wrongEntry) entries.push({ text: wrongEntry, mark: "wrong", note: "" });
+  entries.forEach(({ text, mark, note }, index) => {
     const row = document.createElement("li");
     row.className = mark;
     const number = document.createElement("b");
     number.textContent = `${index + 1}.`;
     const label = document.createElement("span");
     label.textContent = text;
-    row.append(number, label);
+    const tag = document.createElement("em");
+    tag.textContent = note;
+    row.append(number, label, tag);
     row.insertAdjacentHTML("beforeend", MARK_SVG[mark]);
     elements.history.appendChild(row);
   });
@@ -384,14 +430,14 @@ function failureSentence(room) {
     already_used: `${name}님이 이미 나온 단어를 썼어요`,
     not_in_dictionary: `${name}님이 사전에 없는 단어를 썼어요`,
     forfeit: `${name}님이 이번 판을 포기했어요`,
-    word_limit: "단어 250개를 모두 이었어요",
+    word_limit: "단어 1,000개를 모두 이었어요",
   }[room.endReason] || "이번 판이 끝났어요";
 }
 
 function renderWaiting(room) {
   elements.roundChip.textContent = "";
-  setWordDisplay("");
-  renderHistory([]);
+  setWordDisplay(" ".repeat(parseSettings(room.settings).wordLength || 3), "empty");
+  renderHistory(null);
   setInputState({ open: myReady, canSubmit: false });
   elements.turnMessage.textContent = "";
   renderStartControls(room);
@@ -403,12 +449,20 @@ function renderPlaying(room) {
   elements.roundChip.textContent = `${room.turnNumber || 1}턴`;
   const countdown = countdownRemaining(room);
   if (countdown > 0) setWordDisplay(String(Math.min(3, Math.ceil(countdown / 1000))), "count");
-  else setWordDisplay(room.lastWord || "", "next");
-  renderHistory(room.usedWords || []);
+  else {
+    setWordDisplay(room.lastWord || "", "next", {
+      key: room.turnSequence,
+      slam: true,
+      points: room.wordPoints?.at(-1),
+      // 제시어도 봇이 던진다.
+      byBot: Number(room.turnNumber) === 1 || room.turnUid !== BOT_UID,
+    });
+  }
+  renderHistory(countdown > 0 ? null : room);
   const starts = room.allowedStarts || [];
   const hint = starts.length > 1 ? ` · ${starts[0]} 또는 ${withDirectionParticle(starts[1])} 시작` : "";
   const whose = myTurn ? "내 차례" : `${turnPlayer?.name || "상대방"}님 차례`;
-  elements.turnMessage.textContent = countdown > 0 ? `곧 시작! 첫 순서는 ${myTurn ? "나" : `${turnPlayer?.name || "상대방"}님`}` : `${whose}${hint}`;
+  elements.turnMessage.textContent = countdown > 0 ? `곧 시작! 첫 순서는 ${myTurn ? "나" : `${turnPlayer?.name || "상대방"}님`}` : `${Number(room.turnNumber) === 1 ? "제시어 · " : ""}${whose}${hint}`;
   setInputState({ open: true, canSubmit: myTurn && countdown <= 0 });
   if (myTurn && focusedSequence !== room.turnSequence) {
     focusedSequence = room.turnSequence;
@@ -423,17 +477,43 @@ function renderPlaying(room) {
 
 function renderEnded(room) {
   const winner = playerFor(room.winnerUid);
-  setWordDisplay(room.failureWord || room.lastWord || "", room.failureWord ? "wrong" : "");
-  renderHistory(room.usedWords || [], room.failureWord || failureLabel(room.endReason));
+  const myPoints = formatPoints(room.scores?.[currentUser.uid]);
+  setWordDisplay(room.failureWord || room.lastWord || "   ", room.failureWord ? "wrong" : "plain", {
+    key: room.turnSequence,
+    slam: Boolean(room.failureWord),
+  });
+  renderHistory(room, room.failureWord || failureLabel(room.endReason));
   setInputState({ open: myReady, canSubmit: false });
-  elements.resultTitle.textContent = room.winnerUid ? `${winner?.name || "플레이어"} 승리!` : "무승부!";
   elements.resultCopy.textContent = failureSentence(room);
+  if (mode === "solo") {
+    elements.resultTitle.textContent = `${myPoints}!`;
+    elements.resultScore.textContent = room.soloRank ? `${partnerOf(room)?.name} 랭킹 ${room.soloRank}위` : "";
+  } else {
+    elements.resultTitle.textContent = room.winnerUid ? `${winner?.name || "플레이어"} 승리!` : "무승부!";
+    elements.resultScore.textContent = room.players
+      .map((player) => `${player.name} ${formatPoints(room.scores?.[player.uid])}`).join(" : ");
+  }
   elements.turnMessage.textContent = "";
   renderStartControls(room);
 }
 
+// 초인공지능을 상대하는 동안만 폐허 테마를 켜고, 화면마다 알맞은 자리에 얼굴을 둔다.
+function syncTheme() {
+  const inSetup = screen === "setup";
+  const level = inSetup ? elements.botLevel.value : parseSettings(currentRoom?.settings || readSavedSettings()).botLevel;
+  const doom = mode === "solo" && (inSetup || screen === "room") && level === "hard";
+  if (doom) {
+    const status = currentRoom?.status;
+    if (inSetup) placeRobot(elements.setupRobot, "idle");
+    else if (status === "ended") placeRobot(elements.resultRobot, currentRoom.winnerUid === BOT_UID ? "win" : "dead");
+    else placeRobot(elements.gameRobot, status === "playing" && currentRoom.turnUid === BOT_UID ? "think" : "idle");
+  }
+  setDoom(doom, elements.effects);
+}
+
 function renderRoom() {
   if (screen !== "room" || !currentRoom || !currentUser) return;
+  syncTheme();
   const settings = parseSettings(currentRoom.settings);
   elements.appStatus.textContent = formatRules(settings);
   elements.wordInput.placeholder = settings.wordLength === 0 ? "한국어 단어" : `${settings.wordLength}글자 단어`;
@@ -455,6 +535,7 @@ function renderTitle() {
   elements.titleNotice.hidden = !notice;
   elements.soloButton.hidden = !currentUser;
   elements.duoButton.hidden = !currentUser;
+  elements.rankingButton.hidden = !currentUser;
   elements.duoButton.textContent = partner ? "들어가기" : "같이하기";
   elements.loginAction.hidden = Boolean(currentUser);
 }
@@ -464,11 +545,13 @@ function showScreen(next) {
   elements.shell.dataset.screen = next;
   elements.titleScreen.hidden = next !== "title";
   elements.setupForm.hidden = next !== "setup";
+  elements.rankingScreen.hidden = next !== "ranking";
   elements.gameScreen.hidden = next !== "room";
   if (next !== "room") {
     elements.appStatus.textContent = "";
     elements.shell.dataset.status = "waiting";
   }
+  syncTheme();
   renderTitle();
 }
 
@@ -477,6 +560,7 @@ function resetRoomState() {
   insideRoom = false;
   myReady = false;
   historyKey = "";
+  wordKey = "";
   focusedSequence = null;
   botSequence = null;
   clearTimeout(botTimer);
@@ -489,6 +573,8 @@ function resetRoomState() {
 
 function goToTitle(notice = "") {
   resetRoomState();
+  rankingUnsubscribe?.();
+  rankingUnsubscribe = null;
   titleNoticeText = notice;
   showScreen("title");
 }
@@ -510,6 +596,50 @@ function openSetup(nextMode) {
   elements.setupSubmit.textContent = mode === "solo" ? "게임 시작" : "방 만들기";
   history.pushState({ kkungkungtta: true }, "");
   showScreen("setup");
+}
+
+function renderRanking() {
+  document.querySelectorAll(".tabs button").forEach((tab) => {
+    tab.setAttribute("aria-pressed", String(tab.dataset.bot === rankingBot));
+  });
+  elements.rankingList.textContent = "";
+  const entries = rankingBoards?.[rankingBot] || [];
+  if (rankingBoards && !entries.length) {
+    const none = document.createElement("li");
+    none.className = "none";
+    none.textContent = "아직 기록이 없어요";
+    elements.rankingList.appendChild(none);
+  }
+  entries.forEach((entry, index) => {
+    const row = document.createElement("li");
+    const date = new Date(entry.atMs);
+    const parts = {
+      b: String(index + 1),
+      span: entry.name,
+      strong: formatPoints(entry.score),
+      small: `${formatRules(entry.settings)} · ${date.getMonth() + 1}/${date.getDate()}`,
+    };
+    Object.entries(parts).forEach(([tag, text]) => {
+      const part = document.createElement(tag);
+      part.textContent = text;
+      row.appendChild(part);
+    });
+    elements.rankingList.appendChild(row);
+  });
+}
+
+function openRanking() {
+  history.pushState({ kkungkungtta: true }, "");
+  showScreen("ranking");
+  renderRanking();
+  rankingUnsubscribe?.();
+  rankingUnsubscribe = onSnapshot(doc(db, "kungkungtta_rooms", "ranking"), (snapshot) => {
+    rankingBoards = snapshot.exists() ? snapshot.data().boards || {} : {};
+    renderRanking();
+  }, (error) => {
+    console.error("ranking listener failed", error);
+    setBanner("랭킹을 불러오지 못했어요. 새로고침해주세요.");
+  });
 }
 
 function callRoom(name, data = {}) {
@@ -672,8 +802,13 @@ function scheduleBot() {
   const sequence = currentRoom.turnSequence;
   if (botSequence === sequence) return;
   botSequence = sequence;
-  const thinkMs = Math.min(Number(currentRoom.turnDurationMs) * 0.6, 900 + Math.random() * 1_900);
-  const waitMs = Math.max(0, Number(currentRoom.turnStartsAtMs) - serverNow()) + thinkMs;
+  const isHard = parseSettings(currentRoom.settings).botLevel === "hard";
+  const opening = Number(currentRoom.turnNumber) === 1;
+  // 초인공지능은 앞 단어가 나온 뒤 1~2초 안에 답한다. 왕복 시간을 감안해 조금 일찍 보낸다.
+  const thinkMs = isHard
+    ? 800 + Math.random() * 900
+    : Math.min(Number(currentRoom.turnDurationMs) * 0.6, 1_600 + Math.random() * 1_900);
+  const waitMs = (opening ? countdownRemaining(currentRoom) + 500 : 0) + thinkMs;
   clearTimeout(botTimer);
   botTimer = setTimeout(() => {
     callRoom("submit", { bot: true, turnSequence: sequence }).catch((error) => {
@@ -710,8 +845,7 @@ async function submitWord(event) {
   renderRoom();
   try {
     const { data } = await callRoom("submit", { word, turnSequence: currentRoom.turnSequence });
-    if (data?.accepted) showFeedback("좋아요! 인정된 단어예요.", false, 1400);
-    else if (data?.retry) rejectWord(word, `${data.word}: ${data.message}`);
+    if (data?.retry) rejectWord(word, `${data.word}: ${data.message}`);
   } catch (error) {
     rejectWord(word, userMessage(error));
   } finally {
@@ -762,6 +896,7 @@ function timerLoop() {
     const countdown = Math.ceil(countdownRemaining(currentRoom) / 1000);
     if (countdown !== shownCountdown) {
       shownCountdown = countdown;
+      if (countdown > 0) tick(countdown === 1);
       renderRoom();
     }
   } else {
@@ -784,6 +919,7 @@ elements.settingsOpen.addEventListener("click", () => {
 });
 elements.settingsClose.addEventListener("click", () => elements.settingsDialog.close());
 elements.speedUpEnabled.addEventListener("change", () => { elements.speedUpFields.hidden = !elements.speedUpEnabled.checked; });
+elements.botLevel.addEventListener("change", () => { if (screen === "setup") syncTheme(); });
 elements.settingsForm.addEventListener("submit", (event) => {
   event.preventDefault();
   void saveRoomSettings();
@@ -794,6 +930,17 @@ elements.setupForm.addEventListener("submit", (event) => {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   void enterRoom({ settings, startNow: mode === "solo" });
 });
+elements.rankingButton.addEventListener("click", openRanking);
+document.querySelectorAll(".tabs button").forEach((tab) => tab.addEventListener("click", () => {
+  rankingBot = tab.dataset.bot;
+  renderRanking();
+}));
+elements.soundButton.setAttribute("aria-pressed", String(isSoundOn()));
+elements.soundButton.addEventListener("click", () => {
+  elements.soundButton.setAttribute("aria-pressed", String(toggleSound()));
+});
+document.addEventListener("pointerdown", unlockSound, { passive: true });
+document.addEventListener("keydown", unlockSound);
 elements.soloButton.addEventListener("click", () => openSetup("solo"));
 elements.duoButton.addEventListener("click", () => {
   if (!waitingPartner()) { openSetup("duo"); return; }
@@ -809,7 +956,7 @@ elements.backButton.addEventListener("click", () => {
 // 휴대폰의 뒤로 가기도 화면 위 화살표와 똑같이 동작한다.
 window.addEventListener("popstate", () => {
   if (ignoreNextPop) { ignoreNextPop = false; return; }
-  if (screen === "setup") { goToTitle(); return; }
+  if (screen === "setup" || screen === "ranking") { goToTitle(); return; }
   if (screen !== "room") return;
   if (currentRoom?.status === "playing" && !window.confirm("게임 중에 나가면 져요. 나갈까요?")) {
     history.pushState({ kkungkungtta: true }, "");
@@ -867,6 +1014,5 @@ onAuthStateChanged(auth, (user) => {
   });
   elements.titleWord.appendChild(row);
 });
-setWordDisplay("");
 fillSettingsForm(readSavedSettings());
 requestAnimationFrame(timerLoop);

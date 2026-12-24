@@ -3,6 +3,7 @@
 const DEFAULT_SETTINGS = Object.freeze({
   wordLength: 3,
   allowProperNouns: true,
+  botLevel: "hard",
   baseTurnSeconds: 12,
   speedUpEnabled: true,
   speedUpEvery: 4,
@@ -42,6 +43,7 @@ function normalizeSettings(input = {}) {
   return {
     wordLength,
     allowProperNouns: input.allowProperNouns !== false,
+    botLevel: input.botLevel === "easy" ? "easy" : "hard",
     baseTurnSeconds,
     speedUpEnabled: input.speedUpEnabled !== false,
     speedUpEvery: clampInteger(input.speedUpEvery, 2, 10, DEFAULT_SETTINGS.speedUpEvery),
@@ -134,6 +136,13 @@ function getTurnDurationMs(settingsInput, turnNumber) {
   return seconds * 1000;
 }
 
+// 글자 수의 제곱에 비례하고, 빨리 낼수록 최대 두 배까지 오른다.
+function getWordScore({ word, remainingMs, durationMs }) {
+  const length = Array.from(normalizeWord(word)).length;
+  const speed = Math.min(1, Math.max(0, remainingMs / Math.max(1, durationMs)));
+  return Math.round(length * length * 10 * (1 + speed));
+}
+
 function nextPlayerUid(players, currentUid) {
   if (!Array.isArray(players) || players.length !== 2) return null;
   return players.find((player) => player.uid !== currentUid)?.uid || null;
@@ -145,6 +154,7 @@ module.exports = {
   getAllowedStarts,
   getLastSyllable,
   getTurnDurationMs,
+  getWordScore,
   judgeWord,
   nextPlayerUid,
   normalizeSettings,

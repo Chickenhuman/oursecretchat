@@ -21,12 +21,14 @@
   </div>
 
   <div id="app-shell" class="app-shell" data-screen="title" data-status="waiting">
+    <div class="embers" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <header class="topbar">
       <button id="back-button" class="icon-button" type="button" aria-label="뒤로 가기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="title-wrap">
         <h1>잰갱따리잰갱따</h1>
         <span id="app-status"></span>
       </div>
+      <button id="sound-button" class="icon-button" type="button" aria-label="소리" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9.5V14.5H8L13 19V5L8 9.5Z"/><path class="sound-on" d="M16.5 9Q18.5 12 16.5 15M19 6.5Q22.5 12 19 17.5"/><path class="sound-off" d="M17 9.5L22 14.5M22 9.5L17 14.5"/></svg></button>
     </header>
 
     <main>
@@ -39,13 +41,25 @@
           <p id="title-notice" class="title-notice" role="status" hidden></p>
           <button id="solo-button" class="secondary-button" type="button" hidden>혼자하기</button>
           <button id="duo-button" class="primary-button" type="button" hidden>같이하기</button>
+          <button id="ranking-button" class="secondary-button" type="button" hidden>랭킹</button>
           <a id="login-action" class="primary-button link-button" href="../../index.html" hidden>채팅방에서 로그인하기</a>
         </div>
       </section>
 
+      <section id="ranking-screen" class="ranking-screen" hidden>
+        <h2>랭킹</h2>
+        <div class="tabs" role="group" aria-label="상대 봇">
+          <button type="button" data-bot="hard" aria-pressed="true">초인공지능</button>
+          <button type="button" data-bot="easy" aria-pressed="false">초보봇</button>
+        </div>
+        <ol id="ranking-list" class="ranking-list"></ol>
+      </section>
+
       <form id="setup-form" class="setup-screen" hidden>
         <h2 id="setup-title"></h2>
+        <div id="setup-robot" class="robot-slot"></div>
         <div id="settings-fields">
+          <label id="bot-field" class="field"><span>상대</span><select id="bot-level"><option value="hard" selected>초인공지능</option><option value="easy">초보봇</option></select></label>
           <label class="field"><span>글자 수</span><select id="word-length"><option value="2">2글자</option><option value="3" selected>3글자</option><option value="4">4글자</option><option value="0">자유</option></select></label>
           <label class="switch-field"><span>고유명사 허용</span><input id="allow-proper-nouns" type="checkbox" checked></label>
           <label class="field"><span>제한 시간</span><select id="base-turn-seconds"><option value="10">10초</option><option value="12" selected>12초</option><option value="15">15초</option><option value="20">20초</option><option value="30">30초</option></select></label>
@@ -61,13 +75,15 @@
 
       <div id="game-screen" class="game-screen" hidden>
       <section id="result" class="result" aria-live="polite" hidden>
+        <div id="result-robot" class="robot-slot"></div>
         <h2 id="result-title"></h2>
         <p id="result-copy"></p>
+        <p id="result-score" class="result-score"></p>
       </section>
 
       <section class="players" aria-label="플레이어 목록">
         <article id="player-card-0" class="player"><svg class="ring" aria-hidden="true" viewBox="0 0 150 70" preserveAspectRatio="none"><path d="M118 10C70 -2 10 8 6 36C4 62 60 70 104 62C150 52 152 18 96 6"/></svg><div id="player-name-0" class="player-name">입장 대기</div><div id="player-state-0" class="player-state">비어 있음</div></article>
-        <div id="round-chip" class="round-chip"></div>
+        <div class="versus"><div id="game-robot" class="robot-slot"></div><div id="round-chip" class="round-chip"></div></div>
         <article id="player-card-1" class="player"><svg class="ring" aria-hidden="true" viewBox="0 0 150 70" preserveAspectRatio="none"><path d="M118 10C70 -2 10 8 6 36C4 62 60 70 104 62C150 52 152 18 96 6"/></svg><div id="player-name-1" class="player-name">입장 대기</div><div id="player-state-1" class="player-state">비어 있음</div></article>
       </section>
 
@@ -97,6 +113,8 @@
       </div>
     </main>
   </div>
+
+  <div id="effects" class="effects" aria-hidden="true"></div>
 
   <dialog id="settings-dialog" class="settings-dialog">
     <form id="settings-form">

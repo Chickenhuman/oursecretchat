@@ -6,6 +6,7 @@ const {
   getAllowedStarts,
   getLastSyllable,
   getTurnDurationMs,
+  getWordScore,
   judgeWord,
   nextPlayerUid,
   normalizeSettings,
@@ -13,7 +14,8 @@ const {
   validateWordShape,
 } = require("../gameEngine");
 const dictionary = require("../dictionary");
-const { pickBotWord } = require("../bot");
+const { pickBotWord, pickPromptWord } = require("../bot");
+const { addScore } = require("../ranking");
 
 test("단어를 NFC 한글 형태로 정규화한다", () => {
   assert.equal(normalizeWord("  기차표  "), "기차표");
@@ -40,6 +42,7 @@ test("설정은 서버 허용 범위로 제한된다", () => {
   assert.deepEqual(normalizeSettings({ wordLength: 0, baseTurnSeconds: 99, minTurnSeconds: 20 }), {
     wordLength: 0,
     allowProperNouns: true,
+    botLevel: "hard",
     baseTurnSeconds: 30,
     speedUpEnabled: true,
     speedUpEvery: 4,
@@ -118,18 +121,56 @@ test("한방단어는 첫 턴에만 막는다", () => {
   assert.equal(judgeWord({ ...input, word: "뷁뷁뷁", turnNumber: 1 }).code, "not_in_dictionary");
 });
 
-test("봇은 규칙에 맞는 단어를 내고 가끔 틀린다", () => {
-  for (const wordLength of [0, 2, 3, 4]) {
-    const settings = normalizeSettings({ wordLength });
-    const base = { dictionary, wordLength, allowProperNouns: true };
-    const first = pickBotWord({ room: { turnNumber: 1 }, settings, dictionary });
-    assert.equal(judgeWord({ ...base, word: first, turnNumber: 1 }).valid, true, first);
-    const room = { turnNumber: 2, lastWord: "보온력", usedWords: ["역도산"] };
-    const next = pickBotWord({ room, settings, dictionary });
-    assert.equal(judgeWord({ ...base, word: next, previousWord: "보온력", usedWords: ["역도산"], turnNumber: 2 }).valid, true, next);
+test("초보봇은 가끔 틀리고 초인공지능은 이을 단어가 있으면 틀리지 않는다", () => {
+  for (const botLevel of ["easy", "hard"]) {
+    for (const wordLength of [0, 2, 3, 4]) {
+      const settings = normalizeSettings({ wordLength, botLevel });
+      const room = { turnNumber: 2, lastWord: "보온력", usedWords: ["역도산"] };
+      const word = pickBotWord({ room, settings, dictionary });
+      const verdict = judgeWord({ dictionary, wordLength, allowProperNouns: true, word, previousWord: "보온력", usedWords: ["역도산"], turnNumber: 2 });
+      assert.equal(verdict.valid, true, word);
+    }
   }
-  const settings = normalizeSettings({});
-  const wrong = pickBotWord({ room: { turnNumber: 9, lastWord: "개나리" }, settings, dictionary, random: () => 0.01 });
-  assert.equal(judgeWord({ dictionary, allowProperNouns: true, wordLength: 3, word: wrong, previousWord: "개나리", turnNumber: 9 }).code, "not_in_dictionary");
-  assert.equal(pickBotWord({ room: { turnNumber: 3, lastWord: "새벽녘" }, settings, dictionary }), "");
+  const pick = (botLevel, lastWord, extra = {}) => pickBotWord({
+    room: { turnNumber: 99, lastWord }, settings: normalizeSettings({ botLevel, ...extra }), dictionary, random: () => 0.01,
+  });
+  assert.equal(dictionary.hasWord(pick("easy", "개나리"), true), false);
+  assert.equal(dictionary.hasWord(pick("hard", "개나리"), true), true);
+  assert.equal(pick("hard", "새벽녘"), "", "한방단어에는 초인공지능도 진다");
+});
+
+test("초인공지능은 글자 수가 자유면 긴 단어도 낸다", () => {
+  const settings = normalizeSettings({ wordLength: 0, botLevel: "hard" });
+  const lengths = Array.from({ length: 40 }, () => pickBotWord({ room: { turnNumber: 2, lastWord: "사과" }, settings, dictionary }).length);
+  assert.ok(Math.max(...lengths) > 4);
+});
+
+test("제시어는 국어사전 단어이고 이어가기 쉽다", () => {
+  for (const wordLength of [0, 2, 3, 4]) {
+    const word = pickPromptWord({ settings: normalizeSettings({ wordLength }), dictionary });
+    assert.equal(dictionary.hasWord(word), true, word);
+    if (wordLength) assert.equal(word.length, wordLength);
+    assert.ok(dictionary.countWordsStartingWith(getAllowedStarts(getLastSyllable(word)), wordLength) >= 100, word);
+  }
+});
+
+test("점수는 길고 빠를수록 높다", () => {
+  const score = (word, remainingMs) => getWordScore({ word, remainingMs, durationMs: 10000 });
+  assert.equal(score("기차표", 0), 90);
+  assert.equal(score("기차표", 10000), 180);
+  assert.equal(score("기차표", 99999), 180);
+  assert.equal(score("기차표", -500), 90);
+  assert.ok(score("리그오브레전드", 0) > score("기차표", 10000));
+});
+
+test("랭킹은 봇별로 점수순이고 50위까지만 남긴다", () => {
+  let boards;
+  let rank;
+  for (let score = 1; score <= 50; score += 1) ({ boards, rank } = addScore(boards, "hard", { score, atMs: score }));
+  assert.equal(rank, 1);
+  assert.equal(addScore(boards, "hard", { score: 0, atMs: 99 }).rank, null);
+  assert.equal(addScore(boards, "hard", { score: 48, atMs: 99 }).rank, 4, "동점이면 먼저 세운 기록이 위");
+  ({ boards, rank } = addScore(boards, "easy", { score: 5, atMs: 1 }));
+  assert.equal(rank, 1);
+  assert.equal(boards.hard.length, 50);
 });

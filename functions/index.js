@@ -8,12 +8,14 @@ const {
   getAllowedStarts,
   getLastSyllable,
   getTurnDurationMs,
+  getWordScore,
   judgeWord,
   nextPlayerUid,
   normalizeSettings,
 } = require("./gameEngine");
 const dictionary = require("./dictionary");
-const { BOT_NAME, BOT_UID, pickBotWord } = require("./bot");
+const { BOT_NAMES, BOT_UID, pickBotWord, pickPromptWord } = require("./bot");
+const { addScore } = require("./ranking");
 
 initializeApp();
 
@@ -21,10 +23,14 @@ const db = getFirestore();
 const REGION = "asia-northeast3";
 const ROOM_COLLECTION = "kungkungtta_rooms";
 const ROOM_ID = "couple";
-const MAX_WORDS_PER_ROUND = 250;
+// 혼자하기 기록은 방 컬렉션의 문서 하나에 모아, 기존 읽기 규칙을 그대로 쓴다.
+const RANKING_ID = "ranking";
+const MAX_WORDS_PER_ROUND = 1000;
 // 첫 턴 전 3-2-1 카운트다운과, 이후 턴에서 상대 화면에 단어가 도착할 때까지의 여유 시간.
 const COUNTDOWN_MS = 3_500;
 const HANDOFF_MS = 700;
+// 카운트다운 뒤 제시어가 다 써질 때까지의 시간. 제한 시간에는 들어가지 않는다.
+const PROMPT_REVEAL_MS = 900;
 // 마감 직전에 보낸 단어가 네트워크 지연으로 늦게 도착해도 받아주는 시간.
 const LATE_SUBMIT_GRACE_MS = 1_000;
 // 시간 초과 확정은 늦게 도착할 수 있는 단어보다 더 기다린다.
@@ -90,18 +96,41 @@ async function withRoom(request, handler) {
   const approvedRef = db.collection("approved_emails").doc(email);
 
   return db.runTransaction(async (transaction) => {
-    const [approved, snapshot] = await transaction.getAll(approvedRef, roomRef);
+    const rankingRef = db.collection(ROOM_COLLECTION).doc(RANKING_ID);
+    const [approved, snapshot, ranking] = await transaction.getAll(
+      approvedRef,
+      roomRef,
+      ...(isSolo(request) ? [rankingRef] : []),
+    );
     if (!approved.exists) {
       throw gameError("permission-denied", "이 채팅방에 승인된 계정만 참여할 수 있어요.");
     }
     if (!snapshot.exists) throw gameError("not-found", "게임방이 아직 없어요. 먼저 참가해주세요.");
     const room = snapshot.data();
     assertParticipant(room, uid);
+
+    // 혼자하기 판이 끝나면 어떤 이유로 끝났든 점수를 랭킹에 남긴다.
+    const recordSolo = (scores) => {
+      const score = Number(scores?.[uid]) || 0;
+      if (!isSolo(request) || score <= 0) return null;
+      const settings = normalizeSettings(room.settings);
+      const entry = { uid, name: playerName(room, uid), score, settings, atMs: Date.now() };
+      const { boards, rank } = addScore(ranking.data()?.boards, settings.botLevel, entry);
+      transaction.set(rankingRef, { boards, ...nowFields() });
+      return rank;
+    };
+
     return handler({
       room,
       uid,
-      update: (fields) => transaction.update(roomRef, fields),
-      remove: () => transaction.delete(roomRef),
+      update: (fields) => {
+        const ended = room.status === "playing" && fields.status === "ended";
+        transaction.update(roomRef, ended ? { ...fields, soloRank: recordSolo(fields.scores || room.scores) } : fields);
+      },
+      remove: () => {
+        if (room.status === "playing") recordSolo(room.scores);
+        transaction.delete(roomRef);
+      },
     });
   });
 }
@@ -129,6 +158,9 @@ function newRoom({ hostUid, players, settings, now }) {
     players,
     settings: normalizeSettings(settings || {}),
     usedWords: [],
+    wordPoints: [],
+    scores: {},
+    soloRank: null,
     lastWord: "",
     requiredSyllable: "",
     turnUid: null,
@@ -173,7 +205,7 @@ exports.joinKungKungTta = onCall(callableOptions, async (request) => {
   const settings = request.data?.settings;
 
   if (isSolo(request)) {
-    const players = [me, { uid: BOT_UID, name: BOT_NAME, joinedAtMs: now }];
+    const players = [me, { uid: BOT_UID, name: BOT_NAMES[normalizeSettings(settings || {}).botLevel], joinedAtMs: now }];
     await roomRef.set(newRoom({ hostUid: player.uid, players, settings, now }));
     return { ok: true, created: true, serverNowMs: now };
   }
@@ -246,7 +278,11 @@ exports.updateKungKungTtaSettings = onCall(callableOptions, (request) => withRoo
   const now = Date.now();
   if (room.hostUid !== uid) throw gameError("permission-denied", "방장만 설정을 바꿀 수 있어요.");
   if (room.status === "playing") throw gameError("failed-precondition", "게임 중에는 설정을 바꿀 수 없어요.");
-  update({ settings: normalizeSettings(request.data?.settings || {}), ...nowFields(now) });
+  const settings = normalizeSettings(request.data?.settings || {});
+  const players = room.players.map((player) => (
+    player.uid === BOT_UID ? { ...player, name: BOT_NAMES[settings.botLevel] } : player
+  ));
+  update({ settings, players, ...nowFields(now) });
   return { ok: true, serverNowMs: now };
 }));
 
@@ -269,7 +305,7 @@ function endRoundFields({ room, loserUid, code, message, now, word = "" }) {
 }
 
 // 게임 시작을 누르거나 취소한다. 두 사람이 모두 누른 순간 3-2-1 카운트다운과 함께 판이 시작된다.
-exports.startKungKungTta = onCall(callableOptions, (request) => withRoom(request, ({ room, uid, update }) => {
+exports.startKungKungTta = onCall({ ...callableOptions, memory: "512MiB" }, (request) => withRoom(request, ({ room, uid, update }) => {
   const now = Date.now();
   // 준비 유지 신호가 판이 시작된 직후에 도착할 수 있으므로 오류로 보지 않는다.
   if (room.status === "playing") return { ok: true, started: true, serverNowMs: now };
@@ -294,21 +330,26 @@ exports.startKungKungTta = onCall(callableOptions, (request) => withRoom(request
   const turnUid = room.players[starterIndex].uid;
   const turnDurationMs = getTurnDurationMs(settings, 1);
   const turnStartsAtMs = now + COUNTDOWN_MS;
+  const promptWord = pickPromptWord({ settings, dictionary });
+  const promptLast = getLastSyllable(promptWord);
 
   update({
     status: "playing",
     settings,
     readyAtMs: {},
-    usedWords: [],
-    lastWord: "",
-    requiredSyllable: "",
-    allowedStarts: [],
+    usedWords: [promptWord],
+    wordPoints: [0],
+    scores: Object.fromEntries(room.players.map((player) => [player.uid, 0])),
+    soloRank: null,
+    lastWord: promptWord,
+    requiredSyllable: promptLast,
+    allowedStarts: getAllowedStarts(promptLast),
     turnUid,
     turnNumber: 1,
     turnSequence: (Number(room.turnSequence) || 0) + 1,
     turnDurationMs,
     turnStartsAtMs,
-    turnDeadlineMs: turnStartsAtMs + turnDurationMs,
+    turnDeadlineMs: turnStartsAtMs + PROMPT_REVEAL_MS + turnDurationMs,
     starterIndex,
     roundNumber: (Number(room.roundNumber) || 0) + 1,
     winnerUid: null,
@@ -380,8 +421,15 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
     const { word } = verdict;
     const now = Date.now();
     const usedWords = [...(room.usedWords || []), word];
+    const points = getWordScore({
+      word,
+      remainingMs: Number(room.turnDeadlineMs) - receivedAtMs,
+      durationMs: Number(room.turnDurationMs),
+    });
     const wordFields = {
       usedWords,
+      wordPoints: [...(room.wordPoints || []), points],
+      scores: { ...(room.scores || {}), [uid]: (Number(room.scores?.[uid]) || 0) + points },
       lastWord: word,
       requiredSyllable: getLastSyllable(word),
       allowedStarts: getAllowedStarts(getLastSyllable(word)),
@@ -401,7 +449,7 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
         turnStartsAtMs: null,
         turnDeadlineMs: null,
         readyAtMs: {},
-        lastResult: { kind: "draw", message: "250개 단어를 이어 무승부로 끝났어요!", word, uid, atMs: now },
+        lastResult: { kind: "draw", message: `${MAX_WORDS_PER_ROUND}개 단어를 이어 무승부로 끝났어요!`, word, uid, atMs: now },
       });
       return { accepted: true, ended: true, serverNowMs: now };
     }
@@ -416,9 +464,9 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
       turnDurationMs,
       turnStartsAtMs,
       turnDeadlineMs: turnStartsAtMs + turnDurationMs,
-      lastResult: { kind: "accepted", message: "좋아요! 다음 차례로 넘어갑니다.", uid, word, atMs: now },
+      lastResult: { kind: "accepted", message: "좋아요! 다음 차례로 넘어갑니다.", uid, word, points, atMs: now },
     });
-    return { accepted: true, serverNowMs: now };
+    return { accepted: true, points, serverNowMs: now };
   });
 });
 
