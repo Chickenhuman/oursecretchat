@@ -1,37 +1,53 @@
 # 잰갱따리잰갱따 MVP
 
-채팅방의 승인된 Google 계정 두 개만 자동으로 같은 `couple` 게임방에 입장합니다. 첫 참가자가 방장이 되며, 두 번째 참가자가 들어오면 게임을 시작할 수 있습니다.
+채팅방의 승인된 Google 계정 두 개만 자동으로 같은 `couple` 게임방에 입장합니다. 두 사람이 모두 준비를 누르면 3초 카운트다운 뒤에 시작합니다. 준비한 사람이 화면을 떠나면 준비가 풀립니다.
 
 ## 구성
 
-- `index.html`, `style.css`, `app.js`: 모바일/PC 게임 화면, Firestore 실시간 구독, 서버 함수 호출, 서버 마감 시각 기반 타이머 표시
-- `../../functions/index.js`: 참가, 시작/재시작, 단어 제출, 시간 초과 확정, 포기 처리
-- `../../functions/gameEngine.js`: 단어 정규화, 글자 수/끝말/중복 판정, 가속 타이머 계산
+- `index.html`, `style.css`, `app.js`: 모바일/PC 게임 화면, Firestore 실시간 구독, 서버 함수 호출, 서버 시계에 맞춘 타이머
+- `../../functions/index.js`: 참가, 준비/시작, 단어 제출, 시간 초과 확정, 포기 처리
+- `../../functions/gameEngine.js`: 글자 수/끝말/두음법칙/중복/한방단어 판정, 가속 타이머 계산
+- `../../functions/dictionary.js`, `../../functions/data/*.txt.gz`: 내장 단어 목록
 - `../../firestore.rules`: 승인 사용자에게 게임 상태 읽기만 허용하고 모든 게임 쓰기는 서버로 제한
 
 ## 단어 판정
 
-서버가 다음 순서로 판정합니다.
+1. 한글 음절만 사용했는지
+2. 설정한 글자 수(2~4글자 또는 무제한)가 맞는지
+3. 이전 단어의 마지막 글자로 시작하는지 (두음법칙 허용: 력 → 역)
+4. 현재 판에서 이미 사용했는지
+5. 내장된 표준국어대사전 표제어인지 (설정에서 고유명사를 허용하면 위키 문서 제목도 인정, 기본값 켜짐)
+6. 첫 턴이라면 이어갈 단어가 5개 이상 있는지 (한방단어 금지)
 
-1. 한글 음절만 사용했는지 확인
-2. 설정한 글자 수(2~4글자 또는 무제한) 확인
-3. 이전 단어의 마지막 글자로 시작하는지 확인
-4. 현재 판에서 이미 사용했는지 확인
-5. 국립국어원 표준국어대사전 Open API에서 정확히 일치하는 표제어인지 확인
+1~5번에 걸리면 바로 패배합니다. 빈 칸과 첫 턴 한방단어(6번)만 남은 시간 안에 다시 낼 수 있습니다. 마감 직전에 보낸 단어는 1초 늦게 도착해도 인정합니다.
 
-사전 조회 결과는 Firestore `korean_word_cache`에 저장합니다. 인정된 단어는 180일, 인정되지 않은 단어는 14일 동안 재사용해 같은 단어를 반복해서 외부 API에 묻지 않습니다. 외부 사전이 일시적으로 실패하면 패배 처리하지 않고 해당 턴 시간을 다시 줍니다.
+## 단어 목록
 
-## 배포 전 필요한 값
-
-국립국어원 표준국어대사전에서 Open API 인증 키를 발급받은 뒤 Firebase Secret Manager에 `STDICT_API_KEY`라는 이름으로 저장해야 합니다.
+국립국어원 표준국어대사전(2019년 6월 내려받기본, [XML 모음](https://github.com/spellcheck-ko/korean-dict-nikl-stdict))의 표제어만 뽑은 목록이며 [CC BY-SA 2.0 KR](https://creativecommons.org/licenses/by-sa/2.0/kr/)을 따릅니다. 다시 만들려면 다음을 실행합니다.
 
 ```text
-firebase functions:secrets:set STDICT_API_KEY --project lovechatproject-2db11
-firebase deploy --only functions,firestore:rules --project lovechatproject-2db11
+node tools/game-data/build-kkungkungtta-words.mjs <XML 폴더>
 ```
+
+고유명사 목록(`titles.txt.gz`)은 문서 제목에서 띄어쓰기, 문장부호, 끝의 괄호 설명을 빼고 한글만 남은 2~20글자 단어입니다. 나무위키가 포함되어 있어 이 파일은 비영리로만 쓸 수 있습니다.
+
+- 한국어 위키백과 [제목 덤프](https://dumps.wikimedia.org/kowiki/latest/) (2026년 12월, CC BY-SA 4.0)
+- 나무위키 [2021년 3월 1일 덤프](https://huggingface.co/datasets/heegyu/namuwiki)의 `title` 열 (CC BY-NC-SA 2.0 KR)
+
+```text
+node tools/game-data/build-kkungkungtta-titles.mjs <위키백과 제목.gz> <나무위키 제목.txt>
+```
+
+## 배포
+
+```text
+firebase deploy --only functions --project lovechatproject-2db11
+```
+
+화면과 서버가 함께 바뀌므로 함수를 먼저 배포한 뒤 화면을 올립니다. 예전에 쓰던 `STDICT_API_KEY`와 `korean_word_cache`는 더 이상 사용하지 않습니다.
 
 Cloud Functions 배포에는 Firebase Blaze 요금제가 필요합니다. 함수에는 `maxInstances: 5`를 설정해 소규모 개인용 게임에서 예상치 못한 확장을 제한했습니다.
 
 ## 검사
 
-`functions` 폴더에서 의존성을 설치한 뒤 `pnpm test`를 실행하면 단어 정규화, 길이, 끝말 연결, 중복, 설정 범위, 가속 타이머와 2인 턴 흐름을 검사합니다.
+`functions` 폴더에서 의존성을 설치한 뒤 `pnpm test`를 실행하면 단어 정규화, 길이, 끝말 연결, 두음법칙, 중복, 내장 사전, 고유명사 허용, 한방단어, 설정 범위, 가속 타이머와 2인 턴 흐름을 검사합니다.

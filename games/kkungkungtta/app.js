@@ -26,6 +26,7 @@ const callables = {
 
 const DEFAULT_SETTINGS = {
   wordLength: 3,
+  allowProperNouns: true,
   baseTurnSeconds: 12,
   speedUpEnabled: true,
   speedUpEvery: 4,
@@ -34,8 +35,15 @@ const DEFAULT_SETTINGS = {
 };
 const SETTINGS_KEY = "kkungkungtta_settings";
 const PRESENCE_FRESH_MS = 70_000;
+// 서버의 READY_FRESH_MS(45초)보다 충분히 짧게 신호를 보낸다.
+const READY_BEAT_MS = 15_000;
+const READY_FRESH_MS = 45_000;
 
 const elements = {
+  shell: document.getElementById("app-shell"),
+  result: document.getElementById("result"),
+  resultTitle: document.getElementById("result-title"),
+  resultCopy: document.getElementById("result-copy"),
   loading: document.getElementById("loading"),
   loadingMessage: document.getElementById("loading-message"),
   appStatus: document.getElementById("app-status"),
@@ -44,6 +52,7 @@ const elements = {
   settingsDialog: document.getElementById("settings-dialog"),
   settingsClose: document.getElementById("settings-close"),
   settingsForm: document.getElementById("settings-form"),
+  allowProperNouns: document.getElementById("allow-proper-nouns"),
   speedUpEnabled: document.getElementById("speed-up-enabled"),
   speedUpFields: document.getElementById("speed-up-fields"),
   wordLength: document.getElementById("word-length"),
@@ -52,7 +61,6 @@ const elements = {
   speedUpSeconds: document.getElementById("speed-up-seconds"),
   minTurnSeconds: document.getElementById("min-turn-seconds"),
   roundChip: document.getElementById("round-chip"),
-  timer: document.getElementById("timer"),
   timerValue: document.getElementById("timer-value"),
   timerFill: document.getElementById("timer-fill"),
   wordDisplay: document.getElementById("word-display"),
@@ -77,9 +85,39 @@ let presenceUnsubscribe = null;
 let presenceTimer = null;
 let submitting = false;
 let actionPending = false;
-let timeoutSequenceClaimed = null;
+let nextTimeoutClaimAt = 0;
 let serverOffsetMs = 0;
+let bestClockRttMs = Infinity;
+let myReady = false;
+let focusedSequence = null;
+let historyKey = "";
 let feedbackTimer = null;
+
+function serverNow() {
+  return Date.now() + serverOffsetMs;
+}
+
+// 왕복 시간이 가장 짧았던 응답을 기준으로 서버와의 시계 차이를 잰다.
+async function sampleClock() {
+  const sentAt = Date.now();
+  const response = await callables.submit({ warmup: true });
+  const receivedAt = Date.now();
+  const rtt = receivedAt - sentAt;
+  if (rtt < bestClockRttMs && Number(response.data?.serverNowMs)) {
+    bestClockRttMs = rtt;
+    serverOffsetMs = Number(response.data.serverNowMs) - (sentAt + receivedAt) / 2;
+  }
+}
+
+// 첫 요청은 잠든 서버를 깨우고, 나머지로 시계를 정확히 맞춘다.
+async function syncClock() {
+  bestClockRttMs = Infinity;
+  try {
+    for (let index = 0; index < 4; index += 1) await sampleClock();
+  } catch (error) {
+    console.warn("clock sync failed", error);
+  }
+}
 
 function setLoading(message, visible = true) {
   elements.loadingMessage.textContent = message;
@@ -109,6 +147,7 @@ function parseSettings(value) {
   return {
     wordLength: Number(value?.wordLength ?? DEFAULT_SETTINGS.wordLength),
     baseTurnSeconds: Number(value?.baseTurnSeconds ?? DEFAULT_SETTINGS.baseTurnSeconds),
+    allowProperNouns: value?.allowProperNouns !== false,
     speedUpEnabled: value?.speedUpEnabled !== false,
     speedUpEvery: Number(value?.speedUpEvery ?? DEFAULT_SETTINGS.speedUpEvery),
     speedUpSeconds: Number(value?.speedUpSeconds ?? DEFAULT_SETTINGS.speedUpSeconds),
@@ -125,6 +164,7 @@ function readSettingsForm() {
   return parseSettings({
     wordLength: elements.wordLength.value,
     baseTurnSeconds: elements.baseTurnSeconds.value,
+    allowProperNouns: elements.allowProperNouns.checked,
     speedUpEnabled: elements.speedUpEnabled.checked,
     speedUpEvery: elements.speedUpEvery.value,
     speedUpSeconds: elements.speedUpSeconds.value,
@@ -136,6 +176,7 @@ function fillSettingsForm(settingsInput) {
   const settings = parseSettings(settingsInput);
   elements.wordLength.value = String(settings.wordLength);
   elements.baseTurnSeconds.value = String(settings.baseTurnSeconds);
+  elements.allowProperNouns.checked = settings.allowProperNouns;
   elements.speedUpEnabled.checked = settings.speedUpEnabled;
   elements.speedUpEvery.value = String(settings.speedUpEvery);
   elements.speedUpSeconds.value = String(settings.speedUpSeconds);
@@ -147,7 +188,7 @@ function formatRules(settingsInput) {
   const settings = parseSettings(settingsInput);
   const length = settings.wordLength === 0 ? "글자 수 자유" : `${settings.wordLength}글자`;
   const speed = settings.speedUpEnabled ? ` · ${settings.speedUpEvery}턴마다 ${settings.speedUpSeconds}초 단축` : " · 고정 시간";
-  return `${length} · ${settings.baseTurnSeconds}초${speed}`;
+  return `${length} · ${settings.baseTurnSeconds}초${speed}${settings.allowProperNouns ? " · 고유명사 OK" : ""}`;
 }
 
 function toMillis(value) {
@@ -175,48 +216,99 @@ function renderPlayers() {
     const active = currentRoom?.status === "playing" && currentRoom.turnUid === player?.uid;
     const online = isOnline(player?.uid);
     card.classList.toggle("active", active);
-    card.classList.toggle("me", player?.uid === currentUser?.uid);
-    card.classList.toggle("online", Boolean(player && online));
+    card.classList.toggle("ready", Boolean(player) && currentRoom.status !== "playing" && isReady(currentRoom, player.uid));
     name.textContent = player?.name || "입장 대기";
     if (!player) state.textContent = "비어 있음";
     else if (active) state.textContent = player.uid === currentUser?.uid ? "지금 내 차례" : "단어 생각 중";
+    else if (currentRoom.status !== "playing" && isReady(currentRoom, player.uid)) state.textContent = "준비 완료";
     else state.textContent = online ? "접속 중" : "자리 등록됨";
   }
 }
 
-function setWordDisplay(word, highlightLast = false) {
+const CROSS_SVG = '<svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M2 4C30 24 68 70 98 96M97 2C70 24 32 70 3 97"/></svg>';
+const MARK_SVG = {
+  right: '<svg role="img" aria-label="맞음" viewBox="0 0 32 32"><path d="M21 5C10 2 3 10 5 19C8 30 26 30 28 17C29 9 22 4 14 5"/></svg>',
+  wrong: '<svg role="img" aria-label="틀림" viewBox="0 0 32 32"><path d="M5 6L27 27M27 5L6 27"/></svg>',
+};
+
+// 받아쓰기 칸에 한 글자씩 쓴다. mode: next(이어갈 글자 강조), count(카운트다운), wrong(크게 X표)
+function setWordDisplay(word, mode = "") {
+  const chars = Array.from(word || "쿵쿵따");
   elements.wordDisplay.textContent = "";
-  elements.wordDisplay.classList.toggle("placeholder", !word);
-  if (!word) {
-    elements.wordDisplay.textContent = "쿵쿵따";
-    return;
-  }
-  const chars = Array.from(word);
+  elements.wordDisplay.className = `word ${word ? mode : "placeholder"}`;
+  elements.wordDisplay.style.setProperty("--n", String(chars.length));
   chars.forEach((char, index) => {
-    const span = document.createElement("span");
-    span.textContent = char;
-    if (highlightLast && index === chars.length - 1) span.className = "next";
-    elements.wordDisplay.appendChild(span);
+    const cell = document.createElement("span");
+    cell.textContent = char;
+    if (word && mode === "next" && index === chars.length - 1) cell.className = "next";
+    elements.wordDisplay.appendChild(cell);
   });
+  if (word && mode === "wrong") elements.wordDisplay.insertAdjacentHTML("beforeend", CROSS_SVG);
 }
 
-function renderHistory(words = []) {
+function renderHistory(words = [], wrongEntry = "") {
+  const key = JSON.stringify([words, wrongEntry]);
+  if (key === historyKey) return;
+  historyKey = key;
   elements.history.textContent = "";
-  words.forEach((word) => {
-    const chip = document.createElement("span");
-    chip.textContent = word;
-    elements.history.appendChild(chip);
+  const entries = words.map((text) => ({ text, mark: "right" }));
+  if (wrongEntry) entries.push({ text: wrongEntry, mark: "wrong" });
+  entries.forEach(({ text, mark }, index) => {
+    const row = document.createElement("li");
+    row.className = mark;
+    const number = document.createElement("b");
+    number.textContent = `${index + 1}.`;
+    const label = document.createElement("span");
+    label.textContent = text;
+    row.append(number, label);
+    row.insertAdjacentHTML("beforeend", MARK_SVG[mark]);
+    elements.history.appendChild(row);
   });
-  requestAnimationFrame(() => { elements.history.scrollLeft = elements.history.scrollWidth; });
+  requestAnimationFrame(() => { elements.history.scrollTop = elements.history.scrollHeight; });
 }
 
-function setInputEnabled(enabled) {
-  const active = enabled && !submitting && !actionPending;
-  elements.wordInput.disabled = !active;
-  elements.submitButton.disabled = !active;
+// "로"와 "으로" 중 앞 글자의 받침에 맞는 조사를 붙인다.
+function withDirectionParticle(syllable) {
+  const final = (syllable.charCodeAt(0) - 0xac00) % 28;
+  return `${syllable}${final === 0 || final === 8 ? "로" : "으로"}`;
+}
+
+// 입력창은 상대 차례에도 열어둔다. 모바일 키보드가 내려가지 않고 다음 단어를 미리 쓸 수 있다.
+function setInputState({ open, canSubmit }) {
+  elements.answerForm.hidden = !open;
+  elements.wordInput.disabled = !open;
+  elements.submitButton.disabled = !canSubmit || submitting || actionPending;
   elements.submitButton.textContent = submitting ? "판정 중" : "외치기";
-  if (active && document.visibilityState === "visible") {
-    requestAnimationFrame(() => elements.wordInput.focus({ preventScroll: true }));
+}
+
+function focusInput() {
+  if (document.visibilityState === "visible" && !elements.settingsDialog.open) {
+    elements.wordInput.focus({ preventScroll: true });
+  }
+}
+
+function countdownRemaining(room) {
+  if (room?.status !== "playing" || Number(room.turnNumber) !== 1) return 0;
+  return Math.max(0, Number(room.turnStartsAtMs || 0) - serverNow());
+}
+
+function isReady(room, uid) {
+  if (!uid) return false;
+  if (uid === currentUser?.uid) return myReady;
+  return serverNow() - Number(room?.readyAtMs?.[uid] || 0) < READY_FRESH_MS;
+}
+
+function renderReadyControls(room) {
+  const partner = room.players.find((player) => player.uid !== currentUser?.uid);
+  const partnerReady = isReady(room, partner?.uid);
+  const partnerName = partner?.name || "상대방";
+  if (myReady) {
+    elements.controlTitle.textContent = `${partnerName}님을 기다리는 중`;
+    elements.controlCopy.textContent = "상대방도 준비를 누르면 3초 뒤에 시작해요.";
+    configurePrimary({ label: "준비 취소" });
+  } else {
+    if (partnerReady) elements.controlTitle.textContent = `${partnerName}님은 준비 완료!`;
+    configurePrimary({ label: room.status === "ended" ? "한 판 더" : "준비" });
   }
 }
 
@@ -227,28 +319,29 @@ function configurePrimary({ label, enabled = true, visible = true }) {
 }
 
 function failureLabel(reason) {
+  return { timeout: "시간 초과", forfeit: "포기" }[reason] || "";
+}
+
+function failureSentence(room) {
+  const name = playerFor(room.loserUid)?.name || "상대방";
   return {
-    timeout: "시간 초과",
-    empty: "빈 단어",
-    invalid_chars: "한글이 아닌 입력",
-    wrong_length: "글자 수 오류",
-    wrong_start: "이어지지 않은 단어",
-    already_used: "중복 단어",
-    not_in_dictionary: "사전에 없는 단어",
-    forfeit: "포기",
-    word_limit: "250단어 달성",
-  }[reason] || "규칙 위반";
+    timeout: `${name}님이 시간 안에 못 썼어요`,
+    invalid_chars: `${name}님이 한글이 아닌 글자를 썼어요`,
+    wrong_length: `${name}님이 글자 수를 틀렸어요`,
+    wrong_start: `${name}님이 이어지지 않는 단어를 썼어요`,
+    already_used: `${name}님이 이미 나온 단어를 썼어요`,
+    not_in_dictionary: `${name}님이 사전에 없는 단어를 썼어요`,
+    forfeit: `${name}님이 이번 판을 포기했어요`,
+    word_limit: "단어 250개를 모두 이었어요",
+  }[room.endReason] || "이번 판이 끝났어요";
 }
 
 function renderWaiting(room) {
   const players = room.players || [];
-  elements.roundChip.textContent = "게임 준비";
-  elements.timer.classList.remove("running");
-  elements.timerValue.textContent = "--";
-  elements.timerFill.style.width = "0%";
+  elements.roundChip.textContent = "";
   setWordDisplay("");
   renderHistory([]);
-  setInputEnabled(false);
+  setInputState({ open: myReady, canSubmit: false });
   elements.forfeitButton.hidden = true;
   elements.loginAction.hidden = true;
 
@@ -257,29 +350,32 @@ function renderWaiting(room) {
     elements.controlTitle.textContent = "상대방을 기다리는 중";
     elements.controlCopy.textContent = "두 사람의 자리는 한 번 등록되면 유지돼요. 상대방도 게임 탭을 열어주세요.";
     configurePrimary({ label: `${players.length}/2 입장`, enabled: false });
-  } else if (room.hostUid === currentUser?.uid) {
-    elements.turnMessage.textContent = "둘 다 입장했어요. 준비되면 시작하세요!";
-    elements.controlTitle.textContent = "둘 다 준비 완료";
-    elements.controlCopy.textContent = "준비되면 시작하세요.";
-    configurePrimary({ label: "게임 시작", enabled: true });
   } else {
-    elements.turnMessage.textContent = "방장이 게임을 시작하면 첫 차례가 표시돼요.";
-    elements.controlTitle.textContent = "방장의 시작을 기다리는 중";
-    elements.controlCopy.textContent = "시작 신호를 기다려주세요.";
-    configurePrimary({ label: "시작 대기 중", enabled: false });
+    elements.turnMessage.textContent = "둘 다 준비를 누르면 시작해요.";
+    elements.controlTitle.textContent = "시작할 준비가 됐나요?";
+    elements.controlCopy.textContent = "두 사람이 모두 준비해야 시작돼요.";
+    renderReadyControls(room);
   }
 }
 
 function renderPlaying(room) {
   const myTurn = room.turnUid === currentUser?.uid;
   const turnPlayer = playerFor(room.turnUid);
-  elements.roundChip.textContent = `${room.roundNumber || 1}번째 판 · ${room.turnNumber || 1}턴`;
-  elements.timer.classList.add("running");
-  setWordDisplay(room.lastWord || "", Boolean(room.lastWord));
+  elements.roundChip.textContent = `${room.turnNumber || 1}턴`;
+  const countdown = countdownRemaining(room);
+  if (countdown > 0) setWordDisplay(String(Math.min(3, Math.ceil(countdown / 1000))), "count");
+  else setWordDisplay(room.lastWord || "", "next");
   renderHistory(room.usedWords || []);
-  elements.turnMessage.textContent = myTurn ? "내 차례" : `${turnPlayer?.name || "상대방"}님 차례`;
-  setInputEnabled(myTurn);
-  elements.controlTitle.textContent = "실시간 게임 진행 중";
+  const starts = room.allowedStarts || [];
+  const hint = starts.length > 1 ? ` · ${starts[0]} 또는 ${withDirectionParticle(starts[1])} 시작` : "";
+  const whose = myTurn ? "내 차례" : `${turnPlayer?.name || "상대방"}님 차례`;
+  elements.turnMessage.textContent = countdown > 0 ? `곧 시작! 첫 순서는 ${myTurn ? "나" : `${turnPlayer?.name || "상대방"}님`}` : `${whose}${hint}`;
+  setInputState({ open: true, canSubmit: myTurn && countdown <= 0 });
+  if (myTurn && focusedSequence !== room.turnSequence) {
+    focusedSequence = room.turnSequence;
+    focusInput();
+  }
+  elements.controlTitle.textContent = "";
   elements.controlCopy.textContent = "";
   configurePrimary({ label: "진행 중", visible: false });
   elements.loginAction.hidden = true;
@@ -289,20 +385,15 @@ function renderPlaying(room) {
 
 function renderEnded(room) {
   const winner = playerFor(room.winnerUid);
-  const loser = playerFor(room.loserUid);
-  const isDraw = !room.winnerUid;
-  const iWon = room.winnerUid === currentUser?.uid;
-  elements.roundChip.textContent = `${room.roundNumber || 1}번째 판 종료 · ${failureLabel(room.endReason)}`;
-  elements.timer.classList.remove("running");
-  elements.timerValue.textContent = "끝";
-  elements.timerFill.style.width = "0%";
-  setWordDisplay(room.failureWord || room.lastWord || "", false);
-  renderHistory(room.usedWords || []);
-  setInputEnabled(false);
-  elements.turnMessage.textContent = isDraw ? "정말 길게 이어간 멋진 무승부예요!" : iWon ? "이번 판 승리! 🎉" : `${winner?.name || "상대방"}님이 이번 판을 이겼어요.`;
-  elements.controlTitle.textContent = isDraw ? "무승부" : `${winner?.name || "플레이어"} 승리`;
-  elements.controlCopy.textContent = room.lastResult?.message || (loser ? `${loser.name}님의 ${failureLabel(room.endReason)}로 끝났어요.` : "이번 판이 끝났어요.");
-  configurePrimary({ label: "한 판 더", enabled: true });
+  setWordDisplay(room.failureWord || room.lastWord || "", room.failureWord ? "wrong" : "");
+  renderHistory(room.usedWords || [], room.failureWord || failureLabel(room.endReason));
+  setInputState({ open: myReady, canSubmit: false });
+  elements.resultTitle.textContent = room.winnerUid ? `${winner?.name || "플레이어"} 승리!` : "무승부!";
+  elements.resultCopy.textContent = failureSentence(room);
+  elements.turnMessage.textContent = "";
+  elements.controlTitle.textContent = "";
+  elements.controlCopy.textContent = "";
+  renderReadyControls(room);
   elements.forfeitButton.hidden = true;
   elements.loginAction.hidden = true;
 }
@@ -312,7 +403,8 @@ function renderRoom() {
   const settings = parseSettings(currentRoom.settings);
   elements.appStatus.textContent = formatRules(settings);
   elements.wordInput.placeholder = settings.wordLength === 0 ? "한국어 단어" : `${settings.wordLength}글자 단어`;
-  timeoutSequenceClaimed = timeoutSequenceClaimed === currentRoom.turnSequence ? timeoutSequenceClaimed : null;
+  elements.shell.dataset.status = currentRoom.status;
+  elements.result.hidden = currentRoom.status !== "ended";
   renderPlayers();
   if (currentRoom.status === "playing") renderPlaying(currentRoom);
   else if (currentRoom.status === "ended") renderEnded(currentRoom);
@@ -321,6 +413,9 @@ function renderRoom() {
 
 function renderLoggedOut() {
   currentRoom = null;
+  elements.shell.dataset.status = "logged-out";
+  elements.result.hidden = true;
+  setWordDisplay("");
   elements.appStatus.textContent = "로그인 필요";
   elements.controlTitle.textContent = "채팅방 로그인이 필요해요";
   elements.controlCopy.textContent = "두 사람만 쓰는 게임방이라 채팅방에서 승인된 Google 계정으로 먼저 로그인해주세요.";
@@ -329,7 +424,7 @@ function renderLoggedOut() {
   elements.loginAction.hidden = false;
   elements.settingsOpen.disabled = true;
   elements.turnMessage.textContent = "채팅방에서 로그인한 뒤 다시 열어주세요.";
-  setInputEnabled(false);
+  setInputState({ open: false, canSubmit: false });
   setLoading("", false);
 }
 
@@ -360,8 +455,16 @@ function listenToRoom() {
   roomUnsubscribe?.();
   roomUnsubscribe = onSnapshot(roomRef, { includeMetadataChanges: true }, (snapshot) => {
     if (!snapshot.exists()) return;
+    const previous = currentRoom;
     currentRoom = snapshot.data();
-    if (Number(currentRoom.serverNowMs)) serverOffsetMs = Number(currentRoom.serverNowMs) - Date.now();
+    if (currentRoom.status === "playing") {
+      myReady = false;
+      // 판이 바뀌면 지난 판에 쓰다 만 글자를 지운다.
+      if (previous && previous.roundNumber !== currentRoom.roundNumber) elements.wordInput.value = "";
+    }
+    if (previous?.turnSequence !== currentRoom.turnSequence) nextTimeoutClaimAt = 0;
+    // 결과는 결과 화면이 알려주므로 지난 안내 문구는 치운다.
+    if (previous && previous.status !== currentRoom.status) showFeedback("");
     setBanner(snapshot.metadata.fromCache && !navigator.onLine ? "인터넷 연결을 기다리고 있어요. 연결되면 최신 게임 상태로 맞춰집니다." : "");
     renderRoom();
     setLoading("", false);
@@ -378,19 +481,38 @@ async function joinRoom() {
   await callables.join({ displayName });
   listenToRoom();
   startPresence();
+  void syncClock();
 }
 
-async function startRound() {
-  if (!currentRoom || actionPending) return;
+async function enterRoom() {
+  try { await joinRoom(); }
+  catch (error) {
+    console.error("game join failed", error);
+    setLoading("", false);
+    setBanner(userMessage(error, "게임방에 입장하지 못했어요. 채팅방 로그인을 확인해주세요."));
+    elements.controlTitle.textContent = "게임방에 들어가지 못했어요";
+    elements.controlCopy.textContent = userMessage(error);
+    configurePrimary({ label: "다시 시도", enabled: true });
+    elements.primaryAction.onclick = () => { elements.primaryAction.onclick = null; void enterRoom(); };
+  }
+}
+
+function readyPayload(ready) {
+  const isHost = currentRoom.hostUid === currentUser?.uid;
+  return isHost ? { ready, settings: readSavedSettings() } : { ready };
+}
+
+async function setReady(ready) {
+  if (!currentRoom || currentRoom.status === "playing" || currentRoom.players?.length !== 2 || actionPending) return;
+  myReady = ready;
   actionPending = true;
   renderRoom();
-  const label = currentRoom.status === "ended" ? "새 판 준비 중" : "게임 시작 중";
-  elements.primaryAction.textContent = label;
+  // 버튼을 누른 순간에 포커스를 줘야 iOS에서도 키보드가 열린다.
+  if (ready) focusInput();
   try {
-    const settings = currentRoom.hostUid === currentUser?.uid ? readSavedSettings() : parseSettings(currentRoom.settings);
-    await callables.start({ settings });
-    showFeedback("새 판을 시작합니다!", false, 1800);
+    await callables.start(readyPayload(ready));
   } catch (error) {
+    myReady = !ready;
     showFeedback(userMessage(error), true, 4200);
   } finally {
     actionPending = false;
@@ -398,20 +520,42 @@ async function startRound() {
   }
 }
 
+function beatReady() {
+  if (!myReady || actionPending || document.visibilityState !== "visible" || currentRoom?.status === "playing") return;
+  callables.start(readyPayload(true)).catch((error) => console.warn("ready beat failed", error));
+}
+
+function rejectWord(word, message) {
+  showFeedback(message, true, 2600);
+  if (!elements.wordInput.value) elements.wordInput.value = word;
+  elements.wordInput.select();
+  elements.answerForm.classList.remove("shake");
+  void elements.answerForm.offsetWidth;
+  elements.answerForm.classList.add("shake");
+}
+
 async function submitWord(event) {
   event.preventDefault();
-  if (!currentRoom || currentRoom.status !== "playing" || currentRoom.turnUid !== currentUser?.uid || submitting) return;
+  if (currentRoom?.status !== "playing" || submitting) return;
+  if (currentRoom.turnUid !== currentUser?.uid) {
+    showFeedback("아직 상대방 차례예요. 미리 써두는 건 괜찮아요!", false, 1600);
+    return;
+  }
+  if (countdownRemaining(currentRoom) > 0) return;
+
   const word = elements.wordInput.value;
+  // 틀린 단어는 바로 패배이므로 실수로 빈 칸을 보낸 경우만 여기서 막는다.
+  if (!word.trim()) return;
+
   submitting = true;
   elements.wordInput.value = "";
-  setInputEnabled(false);
+  renderRoom();
   try {
-    const response = await callables.submit({ word });
-    if (response.data?.accepted) showFeedback("좋아요! 인정된 단어예요.", false, 1800);
-    else if (response.data?.failed) showFeedback(response.data.message || "사용할 수 없는 단어예요.", true, 5000);
+    const { data } = await callables.submit({ word, turnSequence: currentRoom.turnSequence });
+    if (data?.accepted) showFeedback("좋아요! 인정된 단어예요.", false, 1400);
+    else if (data?.retry) rejectWord(word, `${data.word}: ${data.message}`);
   } catch (error) {
-    showFeedback(userMessage(error), true, 5000);
-    elements.wordInput.value = word;
+    rejectWord(word, userMessage(error));
   } finally {
     submitting = false;
     renderRoom();
@@ -419,23 +563,17 @@ async function submitWord(event) {
 }
 
 async function claimTimeout() {
-  if (!currentRoom || currentRoom.status !== "playing") return;
+  if (currentRoom?.status !== "playing" || Date.now() < nextTimeoutClaimAt) return;
   const sequence = currentRoom.turnSequence;
-  if (timeoutSequenceClaimed === sequence) return;
-  timeoutSequenceClaimed = sequence;
+  nextTimeoutClaimAt = Infinity;
+  let retryAfterMs = 1_000;
   try {
-    const response = await callables.timeout({ turnSequence: sequence });
-    if (!response.data?.timedOut && currentRoom?.turnSequence === sequence) {
-      if (Number(response.data?.serverNowMs)) serverOffsetMs = Number(response.data.serverNowMs) - Date.now();
-      const retryAfterMs = Math.max(250, Number(response.data?.retryAfterMs || response.data?.remainingMs || 500));
-      setTimeout(() => {
-        if (currentRoom?.turnSequence === sequence) timeoutSequenceClaimed = null;
-      }, retryAfterMs);
-    }
+    const { data } = await callables.timeout({});
+    retryAfterMs = Math.max(250, Number(data?.retryAfterMs) || retryAfterMs);
   } catch (error) {
     console.warn("timeout claim failed", error);
-    if (currentRoom?.turnSequence === sequence) setTimeout(() => { timeoutSequenceClaimed = null; }, 800);
   }
+  if (currentRoom?.turnSequence === sequence) nextTimeoutClaimAt = Date.now() + retryAfterMs;
 }
 
 async function forfeitRound() {
@@ -448,16 +586,25 @@ async function forfeitRound() {
   finally { actionPending = false; renderRoom(); }
 }
 
+let shownCountdown = 0;
+
 function timerLoop() {
   if (currentRoom?.status === "playing") {
     const deadline = Number(currentRoom.turnDeadlineMs || 0);
     const duration = Math.max(1, Number(currentRoom.turnDurationMs || 1));
-    const remaining = Math.max(0, deadline - (Date.now() + serverOffsetMs));
-    const ratio = Math.min(1, remaining / duration);
+    const untilDeadline = deadline - serverNow();
+    const remaining = Math.min(duration, Math.max(0, untilDeadline));
     elements.timerValue.textContent = (remaining / 1000).toFixed(1);
-    elements.timerFill.style.width = `${ratio * 100}%`;
+    elements.timerFill.style.setProperty("--left", (remaining / duration).toFixed(4));
     elements.timerFill.classList.toggle("urgent", remaining <= 3000);
-    if (remaining <= 0) void claimTimeout();
+    // 마감 직전에 보낸 단어가 도착할 시간을 준 뒤 시간 초과를 확정한다.
+    if (untilDeadline <= -1_500) void claimTimeout();
+
+    const countdown = Math.ceil(countdownRemaining(currentRoom) / 1000);
+    if (countdown !== shownCountdown) {
+      shownCountdown = countdown;
+      renderRoom();
+    }
   } else {
     elements.timerFill.classList.remove("urgent");
   }
@@ -466,7 +613,10 @@ function timerLoop() {
 
 elements.answerForm.addEventListener("submit", submitWord);
 elements.wordInput.addEventListener("keydown", (event) => { if (event.isComposing && event.key === "Enter") event.preventDefault(); });
-elements.primaryAction.addEventListener("click", startRound);
+// 버튼을 눌러도 입력창 포커스가 유지되어 모바일 키보드가 닫히지 않는다.
+elements.submitButton.addEventListener("pointerdown", (event) => event.preventDefault());
+elements.submitButton.addEventListener("mousedown", (event) => event.preventDefault());
+elements.primaryAction.addEventListener("click", () => { void setReady(!myReady); });
 elements.forfeitButton.addEventListener("click", forfeitRound);
 elements.settingsOpen.addEventListener("click", () => {
   const canEdit = currentRoom?.hostUid === currentUser?.uid && currentRoom?.status !== "playing";
@@ -484,6 +634,7 @@ elements.settingsForm.addEventListener("submit", (event) => {
   if (currentRoom?.hostUid === currentUser?.uid && currentRoom?.status !== "playing") {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(readSettingsForm()));
     showFeedback("다음 게임부터 적용해요.", false, 2200);
+    beatReady();
   }
   elements.settingsDialog.close();
 });
@@ -493,7 +644,20 @@ elements.settingsDialog.addEventListener("click", (event) => {
 
 window.addEventListener("online", () => { setBanner(""); void touchPresence(); });
 window.addEventListener("offline", () => setBanner("인터넷 연결이 끊겼어요. 입력하지 말고 연결이 돌아올 때까지 기다려주세요."));
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { void touchPresence(); renderRoom(); } });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    void touchPresence();
+    void syncClock();
+    renderRoom();
+  } else if (myReady && currentRoom?.status !== "playing") {
+    // 자리를 비운 사이에 판이 시작되지 않도록 준비를 푼다.
+    void setReady(false);
+  }
+});
+setInterval(() => {
+  beatReady();
+  if (currentRoom && currentRoom.status !== "playing") renderRoom();
+}, READY_BEAT_MS);
 
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;
@@ -505,17 +669,9 @@ onAuthStateChanged(auth, async (user) => {
     renderLoggedOut();
     return;
   }
-  try { await joinRoom(); }
-  catch (error) {
-    console.error("game join failed", error);
-    setLoading("", false);
-    setBanner(userMessage(error, "게임방에 입장하지 못했어요. 채팅방 로그인을 확인해주세요."));
-    elements.controlTitle.textContent = "게임방에 들어가지 못했어요";
-    elements.controlCopy.textContent = userMessage(error);
-    configurePrimary({ label: "다시 시도", enabled: true });
-    elements.primaryAction.onclick = () => { elements.primaryAction.onclick = null; void joinRoom(); };
-  }
+  await enterRoom();
 });
 
+setWordDisplay("");
 fillSettingsForm(readSavedSettings());
 requestAnimationFrame(timerLoop);

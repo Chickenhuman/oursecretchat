@@ -3,34 +3,39 @@
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { HttpsError, onCall } = require("firebase-functions/v2/https");
-const { defineSecret } = require("firebase-functions/params");
 const {
   DEFAULT_SETTINGS,
   FAILURE_MESSAGES,
+  getAllowedStarts,
   getLastSyllable,
   getTurnDurationMs,
+  judgeWord,
   nextPlayerUid,
-  normalizeDictionaryHeadword,
   normalizeSettings,
-  normalizeWord,
-  validateWordShape,
 } = require("./gameEngine");
+const dictionary = require("./dictionary");
 
 initializeApp();
 
 const db = getFirestore();
-const STDICT_API_KEY = defineSecret("STDICT_API_KEY");
 const REGION = "asia-northeast3";
 const ROOM_COLLECTION = "kungkungtta_rooms";
 const ROOM_ID = "couple";
-const WORD_CACHE_COLLECTION = "korean_word_cache";
 const MAX_WORDS_PER_ROUND = 250;
-const VALID_CACHE_MS = 180 * 24 * 60 * 60 * 1000;
-const INVALID_CACHE_MS = 14 * 24 * 60 * 60 * 1000;
+// 첫 턴 전 3-2-1 카운트다운과, 이후 턴에서 상대 화면에 단어가 도착할 때까지의 여유 시간.
+const COUNTDOWN_MS = 3_500;
+const HANDOFF_MS = 700;
+// 마감 직전에 보낸 단어가 네트워크 지연으로 늦게 도착해도 받아주는 시간.
+const LATE_SUBMIT_GRACE_MS = 1_000;
+// 시간 초과 확정은 늦게 도착할 수 있는 단어보다 더 기다린다.
+const TIMEOUT_CLAIM_GRACE_MS = 1_500;
+// 준비 버튼을 누른 화면은 주기적으로 신호를 보낸다. 신호가 끊긴 준비는 무효다.
+const READY_FRESH_MS = 45_000;
+const RETRYABLE_CODES = new Set(["empty", "one_shot"]);
 const callableOptions = {
   region: REGION,
   // 브라우저의 preflight 요청은 인증 토큰 없이 도착하므로 HTTP 진입점은 공개한다.
-  // 실제 게임 요청은 requireApprovedUser에서 Firebase Auth와 승인 이메일을 검사한다.
+  // 실제 게임 요청은 각 함수 안에서 Firebase Auth와 승인 이메일을 검사한다.
   invoker: "public",
   // GitHub Pages의 게임 화면과 로컬 개발 환경에서만 Callable API를 호출할 수 있게 한다.
   cors: [
@@ -39,10 +44,6 @@ const callableOptions = {
   ],
   maxInstances: 5,
   timeoutSeconds: 15,
-};
-const dictionaryCallableOptions = {
-  ...callableOptions,
-  secrets: [STDICT_API_KEY],
 };
 
 function gameError(code, message) {
@@ -58,7 +59,7 @@ function sanitizeName(value) {
   return name || "플레이어";
 }
 
-async function requireApprovedUser(request) {
+function requireVerifiedEmail(request) {
   if (!request.auth?.uid) {
     throw gameError("unauthenticated", "채팅방에서 Google 로그인을 먼저 해주세요.");
   }
@@ -67,18 +68,40 @@ async function requireApprovedUser(request) {
   if (!email || request.auth.token?.email_verified !== true) {
     throw gameError("permission-denied", "이메일 인증이 완료된 계정만 참여할 수 있어요.");
   }
+  return email;
+}
 
-  const approved = await db.collection("approved_emails").doc(email).get();
+// 승인 여부와 방 상태를 한 번의 왕복으로 읽고, 참가자 본인의 요청만 처리한다.
+async function withRoom(request, handler) {
+  const email = requireVerifiedEmail(request);
+  const uid = request.auth.uid;
+  const roomRef = db.collection(ROOM_COLLECTION).doc(ROOM_ID);
+  const approvedRef = db.collection("approved_emails").doc(email);
+
+  return db.runTransaction(async (transaction) => {
+    const [approved, snapshot] = await transaction.getAll(approvedRef, roomRef);
+    if (!approved.exists) {
+      throw gameError("permission-denied", "이 채팅방에 승인된 계정만 참여할 수 있어요.");
+    }
+    if (!snapshot.exists) throw gameError("not-found", "게임방이 아직 없어요. 먼저 참가해주세요.");
+    const room = snapshot.data();
+    assertParticipant(room, uid);
+    return handler({ room, uid, update: (fields) => transaction.update(roomRef, fields) });
+  });
+}
+
+async function requireApprovedUser(request) {
+  const email = requireVerifiedEmail(request);
+  const [approved, profile] = await db.getAll(
+    db.collection("approved_emails").doc(email),
+    db.collection("profiles").doc(request.auth.uid),
+  );
   if (!approved.exists) {
     throw gameError("permission-denied", "이 채팅방에 승인된 계정만 참여할 수 있어요.");
   }
-
-  const profile = await db.collection("profiles").doc(request.auth.uid).get();
-  const profileData = profile.exists ? profile.data() : {};
-  const requestedName = request.data?.displayName;
   return {
     uid: request.auth.uid,
-    name: sanitizeName(profileData?.chatAlias || requestedName || request.auth.token?.name),
+    name: sanitizeName(profile.data()?.chatAlias || request.data?.displayName || request.auth.token?.name),
   };
 }
 
@@ -96,7 +119,9 @@ function newRoom(player, now) {
     turnNumber: 0,
     turnSequence: 0,
     turnDurationMs: 0,
+    turnStartsAtMs: null,
     turnDeadlineMs: null,
+    readyAtMs: {},
     starterIndex: 0,
     roundNumber: 0,
     winnerUid: null,
@@ -152,411 +177,190 @@ exports.joinKungKungTta = onCall(callableOptions, async (request) => {
   return { ok: true, roomId: ROOM_ID, serverNowMs: now };
 });
 
-exports.startKungKungTta = onCall(callableOptions, async (request) => {
-  const player = await requireApprovedUser(request);
-  const roomRef = db.collection(ROOM_COLLECTION).doc(ROOM_ID);
+function endRoundFields({ room, loserUid, code, message, now, word = "" }) {
+  return {
+    status: "ended",
+    winnerUid: nextPlayerUid(room.players, loserUid),
+    loserUid,
+    endReason: code,
+    failureWord: word,
+    turnUid: null,
+    turnStartsAtMs: null,
+    turnDeadlineMs: null,
+    turnSequence: (Number(room.turnSequence) || 0) + 1,
+    readyAtMs: {},
+    pendingSubmission: FieldValue.delete(),
+    lastResult: { kind: "failure", code, message, uid: loserUid, word, atMs: now },
+    ...nowFields(now),
+  };
+}
+
+// 준비 상태를 바꾼다. 두 사람이 모두 준비한 순간 3-2-1 카운트다운과 함께 판이 시작된다.
+exports.startKungKungTta = onCall(callableOptions, (request) => withRoom(request, ({ room, uid, update }) => {
   const now = Date.now();
-
-  await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(roomRef);
-    if (!snapshot.exists) throw gameError("not-found", "게임방이 아직 없어요. 먼저 참가해주세요.");
-    const room = snapshot.data();
-    assertParticipant(room, player.uid);
-    if (room.status === "playing") throw gameError("already-exists", "이미 게임이 진행 중이에요.");
-    if (!Array.isArray(room.players) || room.players.length !== 2) {
-      throw gameError("failed-precondition", "두 명이 모두 입장해야 시작할 수 있어요.");
-    }
-    if (room.status === "waiting" && room.hostUid !== player.uid) {
-      throw gameError("permission-denied", "첫 번째 참가자가 게임을 시작할 수 있어요.");
-    }
-
-    const settings = room.hostUid === player.uid
-      ? normalizeSettings(request.data?.settings || room.settings)
-      : normalizeSettings(room.settings);
-    const previousStarter = Number(room.starterIndex) === 1 ? 1 : 0;
-    const starterIndex = room.status === "ended" ? (previousStarter + 1) % 2 : previousStarter;
-    const turnUid = room.players[starterIndex].uid;
-    const turnDurationMs = getTurnDurationMs(settings, 1);
-
-    transaction.update(roomRef, {
-      status: "playing",
-      settings,
-      usedWords: [],
-      lastWord: "",
-      requiredSyllable: "",
-      turnUid,
-      turnNumber: 1,
-      turnSequence: (Number(room.turnSequence) || 0) + 1,
-      turnDurationMs,
-      turnDeadlineMs: now + turnDurationMs,
-      starterIndex,
-      roundNumber: (Number(room.roundNumber) || 0) + 1,
-      winnerUid: null,
-      loserUid: null,
-      endReason: null,
-      failureWord: "",
-      pendingSubmission: FieldValue.delete(),
-      lastResult: {
-        kind: "start",
-        message: `${playerName(room, turnUid)}님부터 시작해요!`,
-        atMs: now,
-      },
-      ...nowFields(now),
-    });
-  });
-
-  return { ok: true, serverNowMs: now };
-});
-
-async function validateDictionaryWord(word) {
-  const cacheRef = db.collection(WORD_CACHE_COLLECTION).doc(word);
-  const cacheSnapshot = await cacheRef.get();
-  const now = Date.now();
-  if (cacheSnapshot.exists) {
-    const cache = cacheSnapshot.data();
-    if (Number(cache.expiresAtMs) > now && typeof cache.valid === "boolean") {
-      return { valid: cache.valid, source: "cache" };
-    }
+  // 준비 유지 신호가 판이 시작된 직후에 도착할 수 있으므로 오류로 보지 않는다.
+  if (room.status === "playing") return { ok: true, started: true, serverNowMs: now };
+  if (!Array.isArray(room.players) || room.players.length !== 2) {
+    throw gameError("failed-precondition", "두 명이 모두 입장해야 시작할 수 있어요.");
   }
 
-  const apiKey = String(STDICT_API_KEY.value() || "").trim();
-  if (!apiKey) {
-    throw gameError("failed-precondition", "표준국어대사전 API 키가 아직 서버에 설정되지 않았어요.");
+  const settings = normalizeSettings(
+    room.hostUid === uid && request.data?.settings ? request.data.settings : room.settings,
+  );
+  const readyAtMs = { ...(room.readyAtMs || {}) };
+  if (request.data?.ready === false) delete readyAtMs[uid];
+  else readyAtMs[uid] = now;
+
+  const everyoneReady = room.players.every((player) => now - Number(readyAtMs[player.uid] || 0) < READY_FRESH_MS);
+  if (!everyoneReady) {
+    update({ readyAtMs, settings, ...nowFields(now) });
+    return { ok: true, started: false, serverNowMs: now };
   }
 
-  const url = new URL("https://stdict.korean.go.kr/api/search.do");
-  url.search = new URLSearchParams({
-    key: apiKey,
-    q: word,
-    req_type: "json",
-    advanced: "y",
-    target: "1",
-    method: "exact",
-    type1: "word",
-    num: "10",
-  }).toString();
+  const previousStarter = Number(room.starterIndex) === 1 ? 1 : 0;
+  const starterIndex = room.status === "ended" ? (previousStarter + 1) % 2 : previousStarter;
+  const turnUid = room.players[starterIndex].uid;
+  const turnDurationMs = getTurnDurationMs(settings, 1);
+  const turnStartsAtMs = now + COUNTDOWN_MS;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4500);
-  let payload;
-  try {
-    const response = await fetch(url, { signal: controller.signal, headers: { Accept: "application/json" } });
-    if (!response.ok) throw new Error(`dictionary http ${response.status}`);
-    payload = await response.json();
-  } catch (error) {
-    console.error("Standard Korean Dictionary request failed", error);
-    throw gameError("unavailable", "사전 확인이 잠시 지연되고 있어요. 같은 단어로 다시 시도해주세요.");
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  if (payload?.error) {
-    console.error("Standard Korean Dictionary API error", payload.error);
-    throw gameError("unavailable", "사전 서버 응답을 확인할 수 없어요. 잠시 후 다시 시도해주세요.");
-  }
-
-  const rawItems = payload?.channel?.item;
-  const items = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
-  const valid = items.some((item) => normalizeDictionaryHeadword(item?.word) === word);
-  await cacheRef.set({
-    word,
-    valid,
-    source: "stdict.korean.go.kr",
-    checkedAt: FieldValue.serverTimestamp(),
-    checkedAtMs: now,
-    expiresAtMs: now + (valid ? VALID_CACHE_MS : INVALID_CACHE_MS),
+  update({
+    status: "playing",
+    settings,
+    readyAtMs: {},
+    usedWords: [],
+    lastWord: "",
+    requiredSyllable: "",
+    allowedStarts: [],
+    turnUid,
+    turnNumber: 1,
+    turnSequence: (Number(room.turnSequence) || 0) + 1,
+    turnDurationMs,
+    turnStartsAtMs,
+    turnDeadlineMs: turnStartsAtMs + turnDurationMs,
+    starterIndex,
+    roundNumber: (Number(room.roundNumber) || 0) + 1,
+    winnerUid: null,
+    loserUid: null,
+    endReason: null,
+    failureWord: "",
+    pendingSubmission: FieldValue.delete(),
+    lastResult: { kind: "start", message: `${playerName(room, turnUid)}님부터 시작해요!`, atMs: now },
+    ...nowFields(now),
   });
-  return { valid, source: "stdict" };
-}
+  return { ok: true, started: true, serverNowMs: now };
+}));
 
-async function endRoundForFailure({ roomRef, uid, expectedSequence, failure, word = "" }) {
-  const now = Date.now();
-  await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(roomRef);
-    if (!snapshot.exists) throw gameError("not-found", "게임방을 찾을 수 없어요.");
-    const room = snapshot.data();
-    assertParticipant(room, uid);
-    if (room.status !== "playing" || room.turnUid !== uid || Number(room.turnSequence) !== expectedSequence) {
-      throw gameError("aborted", "이미 다음 게임 상태로 넘어갔어요.");
-    }
-    const winnerUid = nextPlayerUid(room.players, uid);
-    transaction.update(roomRef, {
-      status: "ended",
-      winnerUid,
-      loserUid: uid,
-      endReason: failure.code,
-      failureWord: word,
-      turnUid: null,
-      turnDeadlineMs: null,
-      turnSequence: expectedSequence + 1,
-      pendingSubmission: FieldValue.delete(),
-      lastResult: {
-        kind: "failure",
-        code: failure.code,
-        message: failure.message,
-        uid,
-        word,
-        atMs: now,
-      },
-      ...nowFields(now),
-    });
-  });
-  return { accepted: false, failed: true, code: failure.code, message: failure.message, serverNowMs: now };
-}
-
-async function markPendingSubmission({ roomRef, uid, word, expectedSequence, receivedAtMs }) {
-  await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(roomRef);
-    if (!snapshot.exists) throw gameError("not-found", "게임방을 찾을 수 없어요.");
-    const room = snapshot.data();
-    assertParticipant(room, uid);
-    if (room.status !== "playing" || room.turnUid !== uid || Number(room.turnSequence) !== expectedSequence) {
-      throw gameError("aborted", "이미 다음 게임 상태로 넘어갔어요.");
-    }
-    if (receivedAtMs > Number(room.turnDeadlineMs || 0)) {
-      throw gameError("deadline-exceeded", "제한 시간이 끝난 뒤 도착한 단어예요.");
-    }
-    transaction.update(roomRef, {
-      pendingSubmission: {
-        uid,
-        word,
-        turnSequence: expectedSequence,
-        receivedAtMs,
-        expiresAtMs: Date.now() + 8_000,
-      },
-      ...nowFields(Date.now()),
-    });
-  });
-}
-
-async function clearPendingSubmission(roomRef, uid, expectedSequence, restoreTurn = false) {
-  await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(roomRef);
-    if (!snapshot.exists) return;
-    const room = snapshot.data();
-    const pending = room.pendingSubmission;
-    if (pending?.uid === uid && Number(pending.turnSequence) === expectedSequence) {
-      const now = Date.now();
-      const updates = { pendingSubmission: FieldValue.delete(), ...nowFields(now) };
-      if (restoreTurn && room.status === "playing" && room.turnUid === uid) {
-        updates.turnDeadlineMs = now + Math.max(3_000, Number(room.turnDurationMs) || 0);
-      }
-      transaction.update(roomRef, updates);
-    }
-  });
-}
-
-exports.submitKungKungTtaWord = onCall(dictionaryCallableOptions, async (request) => {
-  const player = await requireApprovedUser(request);
-  const roomRef = db.collection(ROOM_COLLECTION).doc(ROOM_ID);
+// 단어 목록을 메모리에 올려두므로 이 함수만 메모리를 넉넉히 잡는다.
+exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, async (request) => {
+  // 도착 시각을 가장 먼저 기록해 서버 처리 시간이 플레이어의 제한 시간을 깎지 않게 한다.
   const receivedAtMs = Date.now();
-  const snapshot = await roomRef.get();
-  if (!snapshot.exists) throw gameError("not-found", "게임방을 찾을 수 없어요.");
-  const room = snapshot.data();
-  assertParticipant(room, player.uid);
-  if (room.status !== "playing") throw gameError("failed-precondition", "진행 중인 게임이 아니에요.");
-  if (room.turnUid !== player.uid) throw gameError("permission-denied", "지금은 상대방 차례예요.");
-  if (receivedAtMs > Number(room.turnDeadlineMs || 0)) {
-    return endRoundForFailure({
-      roomRef,
-      uid: player.uid,
-      expectedSequence: Number(room.turnSequence),
-      failure: { code: "timeout", message: FAILURE_MESSAGES.timeout },
-    });
+  requireVerifiedEmail(request);
+
+  // 입장할 때 서버를 미리 깨우고 시계를 맞추는 요청. 방 상태는 건드리지 않는다.
+  if (request.data?.warmup === true) {
+    dictionary.warmUp();
+    return { ok: true, serverNowMs: Date.now() };
   }
 
-  const shape = validateWordShape({
-    word: request.data?.word,
-    previousWord: room.lastWord,
-    usedWords: room.usedWords,
-    wordLength: normalizeSettings(room.settings).wordLength,
-  });
-  if (!shape.valid) {
-    return endRoundForFailure({
-      roomRef,
-      uid: player.uid,
-      expectedSequence: Number(room.turnSequence),
-      failure: shape,
-      word: shape.word,
-    });
-  }
+  return withRoom(request, ({ room, uid, update }) => {
+    if (room.status !== "playing") throw gameError("failed-precondition", "진행 중인 게임이 아니에요.");
+    if (room.turnUid !== uid) throw gameError("permission-denied", "지금은 상대방 차례예요.");
 
-  const expectedSequence = Number(room.turnSequence);
-  await markPendingSubmission({
-    roomRef,
-    uid: player.uid,
-    word: shape.word,
-    expectedSequence,
-    receivedAtMs,
-  });
-
-  let dictionary;
-  try {
-    dictionary = await validateDictionaryWord(shape.word);
-  } catch (error) {
-    // 사전 서비스 장애 때문에 플레이어가 시간 초과로 패배하지 않도록 해당 턴을 다시 준다.
-    await clearPendingSubmission(roomRef, player.uid, expectedSequence, true).catch(() => {});
-    throw error;
-  }
-  if (!dictionary.valid) {
-    return endRoundForFailure({
-      roomRef,
-      uid: player.uid,
-      expectedSequence,
-      failure: { code: "not_in_dictionary", message: FAILURE_MESSAGES.not_in_dictionary },
-      word: shape.word,
-    });
-  }
-
-  let result;
-  await db.runTransaction(async (transaction) => {
-    const latestSnapshot = await transaction.get(roomRef);
-    if (!latestSnapshot.exists) throw gameError("not-found", "게임방을 찾을 수 없어요.");
-    const latest = latestSnapshot.data();
-    assertParticipant(latest, player.uid);
-    if (latest.status !== "playing" || latest.turnUid !== player.uid || Number(latest.turnSequence) !== expectedSequence) {
-      throw gameError("aborted", "상대방 입력과 겹쳤어요. 최신 상태를 확인해주세요.");
+    const turnSequence = Number(room.turnSequence);
+    const turnNumber = Number(room.turnNumber) || 1;
+    // 이전 턴에 보낸 요청이 늦게 도착해 다음 내 차례에 처리되는 것을 막는다.
+    if (request.data?.turnSequence !== undefined && Number(request.data.turnSequence) !== turnSequence) {
+      throw gameError("aborted", "이미 다음 차례로 넘어갔어요.");
+    }
+    if (turnNumber === 1 && receivedAtMs < Number(room.turnStartsAtMs || 0) - 300) {
+      throw gameError("failed-precondition", "아직 시작 전이에요.");
+    }
+    if (receivedAtMs > Number(room.turnDeadlineMs || 0) + LATE_SUBMIT_GRACE_MS) {
+      const message = FAILURE_MESSAGES.timeout;
+      update(endRoundFields({ room, loserUid: uid, code: "timeout", message, now: receivedAtMs }));
+      return { accepted: false, ended: true, code: "timeout", message, serverNowMs: Date.now() };
     }
 
-    const usedWords = [...(latest.usedWords || []), shape.word];
-    const actionAtMs = Date.now();
+    const settings = normalizeSettings(room.settings);
+    const verdict = judgeWord({
+      word: request.data?.word,
+      previousWord: room.lastWord,
+      usedWords: room.usedWords,
+      wordLength: settings.wordLength,
+      allowProperNouns: settings.allowProperNouns,
+      turnNumber,
+      dictionary,
+    });
+    if (!verdict.valid) {
+      const { code, message, word } = verdict;
+      const now = Date.now();
+      // 빈 칸과 첫 턴 한방단어는 틀린 단어가 아니므로 다시 내게 한다. 나머지는 바로 패배다.
+      if (RETRYABLE_CODES.has(code)) return { accepted: false, retry: true, code, word, message, serverNowMs: now };
+      update(endRoundFields({ room, loserUid: uid, code, message, now, word }));
+      return { accepted: false, ended: true, code, word, message, serverNowMs: now };
+    }
+
+    const { word } = verdict;
+    const now = Date.now();
+    const usedWords = [...(room.usedWords || []), word];
+    const wordFields = {
+      usedWords,
+      lastWord: word,
+      requiredSyllable: getLastSyllable(word),
+      allowedStarts: getAllowedStarts(getLastSyllable(word)),
+      turnSequence: turnSequence + 1,
+      pendingSubmission: FieldValue.delete(),
+      ...nowFields(now),
+    };
+
     if (usedWords.length >= MAX_WORDS_PER_ROUND) {
-      transaction.update(roomRef, {
+      update({
+        ...wordFields,
         status: "ended",
-        usedWords,
-        lastWord: shape.word,
-        requiredSyllable: getLastSyllable(shape.word),
         winnerUid: null,
         loserUid: null,
         endReason: "word_limit",
         turnUid: null,
+        turnStartsAtMs: null,
         turnDeadlineMs: null,
-        turnSequence: expectedSequence + 1,
-        pendingSubmission: FieldValue.delete(),
-        lastResult: { kind: "draw", message: "250개 단어를 이어 무승부로 끝났어요!", word: shape.word, uid: player.uid, atMs: actionAtMs },
-        ...nowFields(actionAtMs),
+        readyAtMs: {},
+        lastResult: { kind: "draw", message: "250개 단어를 이어 무승부로 끝났어요!", word, uid, atMs: now },
       });
-      result = { accepted: true, ended: true, serverNowMs: actionAtMs };
-      return;
+      return { accepted: true, ended: true, serverNowMs: now };
     }
 
-    const nextUid = nextPlayerUid(latest.players, player.uid);
-    const nextTurnNumber = (Number(latest.turnNumber) || 1) + 1;
-    const turnDurationMs = getTurnDurationMs(latest.settings, nextTurnNumber);
-    transaction.update(roomRef, {
-      usedWords,
-      lastWord: shape.word,
-      requiredSyllable: getLastSyllable(shape.word),
-      turnUid: nextUid,
+    const nextTurnNumber = turnNumber + 1;
+    const turnDurationMs = getTurnDurationMs(settings, nextTurnNumber);
+    const turnStartsAtMs = now + HANDOFF_MS;
+    update({
+      ...wordFields,
+      turnUid: nextPlayerUid(room.players, uid),
       turnNumber: nextTurnNumber,
-      turnSequence: expectedSequence + 1,
       turnDurationMs,
-      turnDeadlineMs: actionAtMs + turnDurationMs,
-      pendingSubmission: FieldValue.delete(),
-      lastResult: {
-        kind: "accepted",
-        message: "좋아요! 다음 차례로 넘어갑니다.",
-        uid: player.uid,
-        word: shape.word,
-        source: dictionary.source,
-        atMs: actionAtMs,
-      },
-      ...nowFields(actionAtMs),
+      turnStartsAtMs,
+      turnDeadlineMs: turnStartsAtMs + turnDurationMs,
+      lastResult: { kind: "accepted", message: "좋아요! 다음 차례로 넘어갑니다.", uid, word, atMs: now },
     });
-    result = { accepted: true, nextUid, serverNowMs: actionAtMs };
+    return { accepted: true, serverNowMs: now };
   });
-
-  return result;
 });
 
-exports.claimKungKungTtaTimeout = onCall(callableOptions, async (request) => {
-  const player = await requireApprovedUser(request);
-  const roomRef = db.collection(ROOM_COLLECTION).doc(ROOM_ID);
+exports.claimKungKungTtaTimeout = onCall(callableOptions, (request) => withRoom(request, ({ room, update }) => {
   const now = Date.now();
-  let result = { timedOut: false, serverNowMs: now };
+  if (room.status !== "playing") return { timedOut: false, serverNowMs: now };
 
-  await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(roomRef);
-    if (!snapshot.exists) return;
-    const room = snapshot.data();
-    assertParticipant(room, player.uid);
-    if (room.status !== "playing") return;
-    const deadline = Number(room.turnDeadlineMs || 0);
-    if (now < deadline) {
-      result = { timedOut: false, remainingMs: deadline - now, serverNowMs: now };
-      return;
-    }
+  const claimableAtMs = Number(room.turnDeadlineMs || 0) + TIMEOUT_CLAIM_GRACE_MS;
+  if (now < claimableAtMs) {
+    return { timedOut: false, retryAfterMs: claimableAtMs - now, serverNowMs: now };
+  }
 
-    const pending = room.pendingSubmission;
-    if (
-      pending?.uid === room.turnUid
-      && Number(pending.turnSequence) === Number(room.turnSequence)
-      && Number(pending.receivedAtMs) <= deadline
-      && Number(pending.expiresAtMs) > now
-    ) {
-      result = {
-        timedOut: false,
-        checkingWord: true,
-        retryAfterMs: Math.max(250, Number(pending.expiresAtMs) - now),
-        serverNowMs: now,
-      };
-      return;
-    }
+  update(endRoundFields({ room, loserUid: room.turnUid, code: "timeout", message: FAILURE_MESSAGES.timeout, now }));
+  return { timedOut: true, serverNowMs: now };
+}));
 
-    const loserUid = room.turnUid;
-    const winnerUid = nextPlayerUid(room.players, loserUid);
-    transaction.update(roomRef, {
-      status: "ended",
-      winnerUid,
-      loserUid,
-      endReason: "timeout",
-      failureWord: "",
-      turnUid: null,
-      turnDeadlineMs: null,
-      turnSequence: (Number(room.turnSequence) || 0) + 1,
-      pendingSubmission: FieldValue.delete(),
-      lastResult: {
-        kind: "failure",
-        code: "timeout",
-        message: FAILURE_MESSAGES.timeout,
-        uid: loserUid,
-        word: "",
-        atMs: now,
-      },
-      ...nowFields(now),
-    });
-    result = { timedOut: true, winnerUid, loserUid, serverNowMs: now };
-  });
-
-  return result;
-});
-
-exports.forfeitKungKungTta = onCall(callableOptions, async (request) => {
-  const player = await requireApprovedUser(request);
-  const roomRef = db.collection(ROOM_COLLECTION).doc(ROOM_ID);
+exports.forfeitKungKungTta = onCall(callableOptions, (request) => withRoom(request, ({ room, uid, update }) => {
   const now = Date.now();
-
-  await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(roomRef);
-    if (!snapshot.exists) throw gameError("not-found", "게임방을 찾을 수 없어요.");
-    const room = snapshot.data();
-    assertParticipant(room, player.uid);
-    if (room.status !== "playing") throw gameError("failed-precondition", "진행 중인 게임이 아니에요.");
-    const winnerUid = nextPlayerUid(room.players, player.uid);
-    transaction.update(roomRef, {
-      status: "ended",
-      winnerUid,
-      loserUid: player.uid,
-      endReason: "forfeit",
-      failureWord: "",
-      turnUid: null,
-      turnDeadlineMs: null,
-      turnSequence: (Number(room.turnSequence) || 0) + 1,
-      pendingSubmission: FieldValue.delete(),
-      lastResult: { kind: "failure", code: "forfeit", message: "게임을 포기했어요.", uid: player.uid, word: "", atMs: now },
-      ...nowFields(now),
-    });
-  });
-
+  if (room.status !== "playing") throw gameError("failed-precondition", "진행 중인 게임이 아니에요.");
+  update(endRoundFields({ room, loserUid: uid, code: "forfeit", message: "게임을 포기했어요.", now }));
   return { ok: true, serverNowMs: now };
-});
+}));

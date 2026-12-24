@@ -3,20 +3,20 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  getAllowedStarts,
   getLastSyllable,
   getTurnDurationMs,
+  judgeWord,
   nextPlayerUid,
-  normalizeDictionaryHeadword,
   normalizeSettings,
   normalizeWord,
   validateWordShape,
 } = require("../gameEngine");
+const dictionary = require("../dictionary");
 
 test("단어를 NFC 한글 형태로 정규화한다", () => {
   assert.equal(normalizeWord("  기차표  "), "기차표");
   assert.equal(getLastSyllable("기차표"), "표");
-  assert.equal(normalizeDictionaryHeadword("가사^도우미"), "가사도우미");
-  assert.equal(normalizeDictionaryHeadword("기-차"), "기차");
 });
 
 test("기본 3글자 규칙과 이어지는 글자를 판정한다", () => {
@@ -38,6 +38,7 @@ test("무제한 길이, 중복, 한글 외 문자를 판정한다", () => {
 test("설정은 서버 허용 범위로 제한된다", () => {
   assert.deepEqual(normalizeSettings({ wordLength: 0, baseTurnSeconds: 99, minTurnSeconds: 20 }), {
     wordLength: 0,
+    allowProperNouns: true,
     baseTurnSeconds: 30,
     speedUpEnabled: true,
     speedUpEvery: 4,
@@ -80,4 +81,38 @@ test("두 사람이 번갈아 단어를 잇는 한 판 흐름", () => {
   assert.equal(getTurnDurationMs(settings, 3), 11000);
   assert.equal(validateWordShape({ word: "자동차", previousWord: "개나리", usedWords, wordLength: 3 }).code, "wrong_start");
   assert.equal(validateWordShape({ word: "자동차", previousWord: "", usedWords, wordLength: 3 }).code, "already_used");
+});
+
+test("두음법칙으로 바뀐 글자도 이어갈 수 있다", () => {
+  const cases = { 력: ["력", "역"], 리: ["리", "이"], 락: ["락", "낙"], 녀: ["녀", "여"], 론: ["론", "논"], 례: ["례", "예"], 나: ["나"], 레: ["레"], 표: ["표"] };
+  for (const [syllable, expected] of Object.entries(cases)) assert.deepEqual(getAllowedStarts(syllable), expected);
+  assert.equal(validateWordShape({ word: "역도산", previousWord: "보온력" }).valid, true);
+  assert.equal(validateWordShape({ word: "역도산", previousWord: "기차역" }).valid, true);
+  assert.equal(validateWordShape({ word: "력도산", previousWord: "기차역" }).code, "wrong_start");
+});
+
+test("내장 사전으로 단어를 판정한다", () => {
+  for (const word of ["개나리", "자동차", "기차표", "사과", "컴퓨터"]) assert.equal(dictionary.hasWord(word), true, word);
+  for (const word of ["표고버", "가나다라", "", "개나리01"]) assert.equal(dictionary.hasWord(word), false, word);
+});
+
+test("고유명사는 허용했을 때만 인정한다", () => {
+  for (const word of ["손흥민", "포켓몬", "카카오톡", "리그오브레전드"]) {
+    assert.equal(dictionary.hasWord(word), false, word);
+    assert.equal(dictionary.hasWord(word, true), true, word);
+  }
+  assert.equal(dictionary.hasWord("개나리", true), true);
+  assert.equal(dictionary.hasWord("뷁뷁뷁", true), false);
+  const input = { word: "손흥민", wordLength: 3, turnNumber: 2, dictionary };
+  assert.equal(judgeWord({ ...input, allowProperNouns: true }).valid, true);
+  assert.equal(judgeWord({ ...input, allowProperNouns: false }).code, "not_in_dictionary");
+  assert.equal(normalizeSettings({ allowProperNouns: false }).allowProperNouns, false);
+});
+
+test("한방단어는 첫 턴에만 막는다", () => {
+  const input = { word: "새벽녘", wordLength: 3, dictionary };
+  assert.equal(judgeWord({ ...input, turnNumber: 1 }).code, "one_shot");
+  assert.equal(judgeWord({ ...input, turnNumber: 2 }).valid, true);
+  assert.equal(judgeWord({ ...input, word: "자동차", turnNumber: 1 }).valid, true);
+  assert.equal(judgeWord({ ...input, word: "뷁뷁뷁", turnNumber: 1 }).code, "not_in_dictionary");
 });

@@ -2,6 +2,7 @@
 
 const DEFAULT_SETTINGS = Object.freeze({
   wordLength: 3,
+  allowProperNouns: true,
   baseTurnSeconds: 12,
   speedUpEnabled: true,
   speedUpEvery: 4,
@@ -9,13 +10,17 @@ const DEFAULT_SETTINGS = Object.freeze({
   minTurnSeconds: 5,
 });
 
+// 첫 턴에는 이어갈 단어가 이보다 적은 단어(한방단어)를 낼 수 없다.
+const MIN_FIRST_TURN_CONTINUATIONS = 5;
+
 const FAILURE_MESSAGES = Object.freeze({
   empty: "단어를 입력하지 않았어요.",
   invalid_chars: "한글 음절로만 된 단어를 입력해야 해요.",
   wrong_length: "설정한 글자 수와 맞지 않아요.",
   wrong_start: "이전 단어의 마지막 글자로 시작하지 않아요.",
   already_used: "이미 나온 단어예요.",
-  not_in_dictionary: "표준국어대사전에서 찾을 수 없는 단어예요.",
+  not_in_dictionary: "사전에 없는 단어예요.",
+  one_shot: "이을 단어가 거의 없는 한방단어예요. 첫 턴에는 낼 수 없어요.",
   timeout: "제한 시간 안에 단어를 내지 못했어요.",
 });
 
@@ -36,6 +41,7 @@ function normalizeSettings(input = {}) {
 
   return {
     wordLength,
+    allowProperNouns: input.allowProperNouns !== false,
     baseTurnSeconds,
     speedUpEnabled: input.speedUpEnabled !== false,
     speedUpEvery: clampInteger(input.speedUpEvery, 2, 10, DEFAULT_SETTINGS.speedUpEvery),
@@ -51,13 +57,33 @@ function normalizeWord(value) {
     .replace(/\s+/g, "");
 }
 
-function normalizeDictionaryHeadword(value) {
-  return normalizeWord(String(value || "").replace(/[\-^·]/g, ""));
-}
-
 function getLastSyllable(word) {
   const chars = Array.from(normalizeWord(word));
   return chars.at(-1) || "";
+}
+
+const HANGUL_BASE = 0xac00;
+const HANGUL_LAST = 0xd7a3;
+const INITIAL_BLOCK = 588;
+const INITIAL_NIEUN = 2;
+const INITIAL_RIEUL = 5;
+const INITIAL_IEUNG = 11;
+const Y_VOWELS = new Set([2, 6, 7, 12, 17, 20]); // ㅑ ㅕ ㅖ ㅛ ㅠ ㅣ
+const PLAIN_VOWELS = new Set([0, 1, 8, 11, 13, 18]); // ㅏ ㅐ ㅗ ㅚ ㅜ ㅡ
+
+// 두음법칙을 적용해 다음 단어가 시작할 수 있는 글자를 모두 돌려준다. 예: 력 → 력, 역
+function getAllowedStarts(syllable) {
+  if (!syllable) return [];
+  const code = syllable.charCodeAt(0);
+  if (code < HANGUL_BASE || code > HANGUL_LAST) return [syllable];
+  const offset = code - HANGUL_BASE;
+  const initial = Math.floor(offset / INITIAL_BLOCK);
+  const vowel = Math.floor((offset % INITIAL_BLOCK) / 28);
+  let replacement = null;
+  if ((initial === INITIAL_RIEUL || initial === INITIAL_NIEUN) && Y_VOWELS.has(vowel)) replacement = INITIAL_IEUNG;
+  else if (initial === INITIAL_RIEUL && PLAIN_VOWELS.has(vowel)) replacement = INITIAL_NIEUN;
+  if (replacement === null) return [syllable];
+  return [syllable, String.fromCharCode(HANGUL_BASE + replacement * INITIAL_BLOCK + (offset % INITIAL_BLOCK))];
 }
 
 function validateWordShape({ word, previousWord = "", usedWords = [], wordLength = 3 }) {
@@ -69,12 +95,26 @@ function validateWordShape({ word, previousWord = "", usedWords = [], wordLength
   if (wordLength !== 0 && length !== wordLength) return failure("wrong_length", normalized);
 
   const required = getLastSyllable(previousWord);
-  if (required && !normalized.startsWith(required)) return failure("wrong_start", normalized);
+  if (required && !getAllowedStarts(required).includes(Array.from(normalized)[0])) return failure("wrong_start", normalized);
 
   const normalizedUsedWords = new Set(usedWords.map(normalizeWord));
   if (normalizedUsedWords.has(normalized)) return failure("already_used", normalized);
 
   return { valid: true, word: normalized, requiredSyllable: required };
+}
+
+// 모양 검사에 더해 사전 등재 여부와 첫 턴 한방단어까지 판정한다.
+function judgeWord({ dictionary, turnNumber, allowProperNouns = false, ...input }) {
+  const shape = validateWordShape(input);
+  if (!shape.valid) return shape;
+  if (!dictionary.hasWord(shape.word, allowProperNouns)) return failure("not_in_dictionary", shape.word);
+  if (turnNumber === 1) {
+    const starts = getAllowedStarts(getLastSyllable(shape.word));
+    if (dictionary.countWordsStartingWith(starts, input.wordLength, allowProperNouns) < MIN_FIRST_TURN_CONTINUATIONS) {
+      return failure("one_shot", shape.word);
+    }
+  }
+  return shape;
 }
 
 function failure(code, word) {
@@ -102,10 +142,11 @@ function nextPlayerUid(players, currentUid) {
 module.exports = {
   DEFAULT_SETTINGS,
   FAILURE_MESSAGES,
+  getAllowedStarts,
   getLastSyllable,
   getTurnDurationMs,
+  judgeWord,
   nextPlayerUid,
-  normalizeDictionaryHeadword,
   normalizeSettings,
   normalizeWord,
   validateWordShape,
