@@ -64,7 +64,7 @@ function charredHole(x, y, radius, jagged) {
   return `polygon(${points.join(",")})`;
 }
 
-function burn(layer) {
+function burn(layer, onPaint) {
   const cover = document.createElement("div");
   cover.className = "burn";
   cover.innerHTML = `<div class="burn-fire"></div><div class="burn-ash"></div><svg viewBox="40 66 120 46">${EYES}</svg>`;
@@ -86,21 +86,24 @@ function burn(layer) {
   const fade = cover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, delay: 1_260, fill: "both" });
   tone({ at: 0, from: 90, to: 32, length: 900, volume: 0.3, type: "sawtooth" });
   tone({ at: 760, from: 60, to: 240, length: 420, volume: 0.22, type: "square" });
-  const swap = setTimeout(() => paint(true), 700);
+  const swap = setTimeout(() => { paint(true); onPaint(); }, 700);
   const stop = () => { clearTimeout(swap); cover.remove(); };
   fade.onfinish = stop;
   return stop;
 }
 
-export function setDoom(on, layer) {
-  if (on === doomed) return;
+// onPaint는 색이 바뀌는 순간(화면이 다 가려졌을 때) 불린다.
+export function setDoom(on, layer, onPaint = () => {}) {
+  if (on === doomed) { onPaint(); return; }
   doomed = on;
   burning?.();
   burning = null;
-  if (!on || reducedMotion.matches) { paint(on); return; }
-  // 버튼이 눌린 모습을 잠깐 보여준 뒤에 태운다.
-  const wait = setTimeout(() => { burning = burn(layer); }, 120);
-  burning = () => clearTimeout(wait);
+  if (!on || reducedMotion.matches) {
+    paint(on);
+    onPaint();
+    return;
+  }
+  burning = burn(layer, onPaint);
 }
 
 function beam(layer, from, to, delay, duration = 170) {

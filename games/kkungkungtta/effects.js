@@ -123,6 +123,12 @@ export function slamWord({ word, layer, shell, points = 0, wrong = false }) {
   setTimeout(() => navigator.vibrate?.(wrong ? [60, 40, 120] : 12 + power * 5), finish);
 }
 
+// 틀린 단어를 냈지만 다시 낼 수 있을 때
+export function buzz() {
+  tone({ at: 0, from: 180, to: 110, length: 150, volume: 0.16, type: "sawtooth" });
+  navigator.vibrate?.(40);
+}
+
 export function tick(last = false) {
   tone({ at: 0, from: last ? 880 : 520, to: last ? 860 : 500, length: 110, volume: 0.12, type: "square" });
 }

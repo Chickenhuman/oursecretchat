@@ -20,8 +20,11 @@ button, input, select { font: inherit; color: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid #1c6fb8; outline-offset: 2px; }
 
+/* 타격으로 화면이 흔들릴 때 페이지가 옆으로 밀리지 않게 한다. */
+html { overflow-x: hidden; }
 body {
   margin: 0;
+  overflow-x: clip;
   min-height: 100dvh;
   background: var(--yellow);
   color: var(--ink);
@@ -132,7 +135,7 @@ body {
 .icon-button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; }
 .title-wrap { text-align: center; }
 .title-wrap h1 { margin: 0; font-size: 25px; line-height: 1.05; }
-.title-wrap span { display: block; font-size: 15px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-wrap span { display: block; font-size: 15px; line-height: 1.2; text-wrap: balance; }
 
 main {
   flex: 1;
@@ -249,10 +252,10 @@ main > * { flex: none; }
 .dialog-heading { margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
 .dialog-heading strong { font-size: 30px; line-height: 1; }
 .dialog-close { width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; font-size: 36px; line-height: 1; cursor: pointer; }
-.field { margin-bottom: 14px; display: grid; gap: 4px; }
+.field { margin-bottom: 11px; display: grid; gap: 4px; }
 .field select { width: 100%; height: 48px; padding: 0 10px; border: 3px solid var(--edge); border-radius: 12px; background: var(--paper); }
 .field select:disabled { border-color: #a9b8c4; background: #eef2f5; opacity: 1; }
-.switch-field { min-height: 44px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.switch-field { min-height: 40px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .switch-field strong, .switch-field small { display: block; }
 .switch-field small { color: var(--soft); font-size: 17px; }
 .switch-field input { flex: none; width: 28px; height: 28px; accent-color: var(--red); }
@@ -376,7 +379,13 @@ main > * { flex: none; }
 @keyframes heart-break { 0% { fill: #ff4a3a; transform: scale(1.7) rotate(-14deg); } 40% { transform: scale(1.7) rotate(14deg); } }
 .hearts .lost { transform-box: fill-box; transform-origin: center; }
 .bubble { position: absolute; bottom: calc(100% - 4px); z-index: 2; width: max-content; max-width: 168px; min-height: 40px; padding: 4px 12px; border: 3px solid var(--edge); border-radius: 14px; background: #f0e4d2; color: #23303f; font-size: 22px; line-height: 1.1; overflow-wrap: anywhere; animation: bubble-in .18s ease-out; }
-.hero .bubble { left: 0; }
+.hero .bubble, .player .bubble { left: 0; }
+.player:last-child .bubble { left: auto; right: 0; }
+.player:last-child .bubble::after { left: auto; right: 34px; }
+.player .bubble { bottom: calc(100% + 4px); border-color: #23303f; background: #fff; }
+.player .bubble::after { border-top-color: #23303f; }
+.player .bubble:not(:disabled) { border-color: #d3202b; }
+.app-shell[data-game="duel"][data-status="playing"] .players { margin-top: 42px; }
 .battle-row > :last-child .bubble { left: auto; right: 0; }
 .bubble::after { content: ""; position: absolute; top: 100%; left: 34px; border: 8px solid transparent; border-top-color: #f0e4d2; }
 .battle-row > :last-child .bubble::after { left: auto; right: 34px; }

@@ -492,8 +492,8 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
     if (!verdict.valid) {
       const { code, message, word } = verdict;
       const now = Date.now();
-      // 빈 칸과 첫 턴 한방단어는 틀린 단어가 아니므로 다시 내게 한다. 나머지는 바로 패배다.
-      if (RETRYABLE_CODES.has(code)) return { accepted: false, retry: true, code, word, message, serverNowMs: now };
+      // 빈 칸과 첫 턴 한방단어는 틀린 단어가 아니다. 재입력을 켜면 사람은 제한 시간 안에서 몇 번이든 다시 낼 수 있다.
+      if (!botTurn && (settings.allowRetry || RETRYABLE_CODES.has(code))) return { accepted: false, retry: true, code, word, message, serverNowMs: now };
       update(missFields({ room, uid, code, message, now, word }));
       return { accepted: false, ended: !room.coop, code, word, message, serverNowMs: now };
     }

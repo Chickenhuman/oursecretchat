@@ -44,6 +44,7 @@ test("설정은 서버 허용 범위로 제한된다", () => {
     wordLength: 0,
     allowProperNouns: true,
     allowMixed: true,
+    allowRetry: true,
     gameType: "versus",
     botLevel: "hard",
     baseTurnSeconds: 30,

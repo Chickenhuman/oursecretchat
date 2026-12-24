@@ -10,7 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
 import { firebaseConfig } from "../../scripts/chat/config.js";
-import { isSoundOn, letterGap, slamWord, tick, toggleSound, unlockSound } from "./effects.js";
+import { buzz, isSoundOn, letterGap, slamWord, tick, toggleSound, unlockSound } from "./effects.js";
 import { clearRobot, fireEyes, isDoomed, placeRobot, robotIcon, setDoom } from "./doom.js";
 import { attack, heal, speak, strike } from "./battle.js";
 import { CHARACTERS, faceSvg, setFace } from "./characters.js";
@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS = {
   wordLength: 3,
   allowProperNouns: true,
   allowMixed: true,
+  allowRetry: true,
   gameType: "versus",
   botLevel: "hard",
   baseTurnSeconds: 12,
@@ -69,6 +70,7 @@ const elements = {
   typeField: document.getElementById("type-field"),
   gameType: document.getElementById("game-type"),
   mixedField: document.getElementById("mixed-field"),
+  allowRetry: document.getElementById("allow-retry"),
   allowMixed: document.getElementById("allow-mixed"),
   characterButton: document.getElementById("character-button"),
   characterFace: document.getElementById("character-face"),
@@ -251,6 +253,7 @@ function parseSettings(value) {
     baseTurnSeconds: Number(value?.baseTurnSeconds ?? DEFAULT_SETTINGS.baseTurnSeconds),
     allowProperNouns: value?.allowProperNouns !== false,
     allowMixed: value?.allowMixed !== false,
+    allowRetry: value?.allowRetry !== false,
     gameType: value?.gameType === "coop" ? "coop" : "versus",
     botLevel: value?.botLevel === "easy" ? "easy" : "hard",
     speedUpEnabled: value?.speedUpEnabled !== false,
@@ -271,6 +274,7 @@ function readSettingsForm() {
     baseTurnSeconds: elements.baseTurnSeconds.value,
     allowProperNouns: elements.allowProperNouns.checked,
     allowMixed: elements.allowMixed.checked,
+    allowRetry: elements.allowRetry.checked,
     // 혼자하기의 보스전은 혼자 하는 협동전이다.
     gameType: mode === "solo" ? elements.botLevel.value : elements.gameType.value,
     botLevel: elements.botLevel.value,
@@ -289,6 +293,7 @@ function fillSettingsForm(settingsInput) {
   elements.botLevel.value = settings.gameType === "coop" ? "coop" : settings.botLevel;
   elements.botField.hidden = mode !== "solo";
   elements.allowMixed.checked = settings.allowMixed;
+  elements.allowRetry.checked = settings.allowRetry;
   elements.mixedField.hidden = !settings.allowProperNouns;
   elements.gameType.value = settings.gameType;
   elements.typeField.hidden = mode !== "duo";
@@ -302,12 +307,12 @@ function fillSettingsForm(settingsInput) {
 // 제목 아래에 지금 방의 실제 설정을 보여준다. 예: 3글자 · 12초→5초 · 고유명사 O
 function formatRules(settingsInput) {
   const settings = parseSettings(settingsInput);
-  const length = settings.wordLength === 0 ? "글자 수 자유" : `${settings.wordLength}글자`;
+  const length = settings.wordLength === 0 ? "글자\u00a0수\u00a0자유" : `${settings.wordLength}글자`;
   const shrinks = settings.speedUpEnabled && settings.minTurnSeconds < settings.baseTurnSeconds;
   const time = shrinks ? `${settings.baseTurnSeconds}초→${settings.minTurnSeconds}초` : `${settings.baseTurnSeconds}초`;
   // 영어와 숫자가 든 단어는 고유명사 목록에만 있다.
-  const mixed = settings.allowProperNouns ? ` · 영숫자 ${settings.allowMixed ? "O" : "X"}` : "";
-  return `${length} · ${time} · 고유명사 ${settings.allowProperNouns ? "O" : "X"}${mixed}`;
+  const mixed = settings.allowProperNouns ? ` · 영숫자\u00a0${settings.allowMixed ? "O" : "X"}` : "";
+  return `${length} · ${time} · 고유명사\u00a0${settings.allowProperNouns ? "O" : "X"}${mixed}${settings.allowRetry ? "" : " · 재입력\u00a0X"}`;
 }
 
 function toMillis(value) {
@@ -410,6 +415,14 @@ function sayingOf(uid) {
   return say?.text && age < SAY_MS ? String(say.text).slice(0, 20) : "";
 }
 
+function renderBubble(bubble, room, player) {
+  const text = mode === "duo" && viewStatus(room) === "playing" && player ? sayingOf(player.uid) : "";
+  bubble.textContent = text;
+  bubble.hidden = !text;
+  // 내 차례에는 상대가 띄운 글자를 그대로 낼 수 있다.
+  bubble.disabled = !(player && player.uid !== currentUser.uid && room.turnUid === currentUser.uid);
+}
+
 function setHp(hp, maxHp, delay = 0) {
   clearTimeout(hpTimer);
   hpTimer = setTimeout(() => {
@@ -454,12 +467,7 @@ function renderBattle(room) {
         hearts.setAttribute("aria-label", `목숨 ${lives}개`);
       }
     }
-    const bubble = hero.querySelector(".bubble");
-    const text = player ? sayingOf(player.uid) : "";
-    bubble.textContent = text;
-    bubble.hidden = !text;
-    // 내 차례에는 상대가 띄운 글자를 그대로 낼 수 있다.
-    bubble.disabled = !(index === 1 && myTurn);
+    renderBubble(hero.querySelector(".bubble"), room, player);
   });
   placeRobot(elements.bossRobot, room.turnUid === BOT_UID && !isPausing(room) ? "think" : "idle");
 
@@ -526,6 +534,7 @@ function renderPlayers() {
     card.classList.toggle("ready", Boolean(player) && currentRoom.status !== "playing" && isReady(currentRoom, player.uid));
     state.classList.toggle("score", currentRoom?.status === "playing");
     name.textContent = player?.name || "?";
+    renderBubble(card.querySelector(".bubble"), currentRoom || {}, player);
     setFace(document.getElementById(`player-face-${index}`), ...(!player ? [""] : isHardBot(player.uid) ? ["robot", robotIcon()] : [characterOf(player.uid)]));
     if (!player) state.textContent = "기다리는 중";
     else if (player.left) state.textContent = "나갔어요";
@@ -739,7 +748,7 @@ function renderPlaying(room) {
   if (countdown > 0) elements.turnMessage.textContent = `곧 시작! 첫 순서는 ${myTurn ? "나" : turnName}`;
   else if (pausing) elements.turnMessage.textContent = event.kind === "miss" ? missSentence(event) : "초인공지능이 막혔어요!";
   else elements.turnMessage.textContent = `${isPrompt ? "제시어 · " : ""}${whose}${finale ? "" : hint}`;
-  const talking = coop && mode === "duo" && !myTurn && !finale;
+  const talking = mode === "duo" && !myTurn && !finale;
   setInputState({ open: mode !== "watch", talking, canSubmit: talking || (myTurn && countdown <= 0 && !pausing) });
   if (myTurn && focusedSequence !== room.turnSequence) {
     focusedSequence = room.turnSequence;
@@ -781,7 +790,7 @@ function renderEnded(room) {
 }
 
 // 초인공지능을 상대하는 동안만 폐허 테마를 켠다.
-function syncTheme() {
+function syncTheme(onPaint) {
   let doom = false;
   if (screen === "setup") {
     doom = picked === "hard" || picked === "coop";
@@ -795,7 +804,7 @@ function syncTheme() {
       placeRobot(elements.resultRobot, currentRoom.loserUid === BOT_UID ? "dead" : "win");
     }
   }
-  setDoom(doom, elements.effects);
+  setDoom(doom, elements.effects, onPaint);
 }
 
 // 구경하는 사람과 플레이하는 사람의 말을 시간순으로 모은다.
@@ -854,7 +863,7 @@ function renderRoom() {
   const status = viewStatus(currentRoom);
   const coop = isCoop();
   elements.shell.dataset.status = status;
-  elements.shell.dataset.game = coop ? "coop" : "versus";
+  elements.shell.dataset.game = coop ? "coop" : mode === "duo" ? "duel" : "versus";
   elements.battle.hidden = !coop || status === "ended";
   elements.result.hidden = status !== "ended";
   renderPlayers();
@@ -952,12 +961,15 @@ function pick(level) {
       button.setAttribute("aria-pressed", String(button.dataset.level === level));
     });
   });
-  elements.setupForm.classList.toggle("picking", !level);
-  elements.settingsFields.hidden = !level;
-  elements.setupSubmit.hidden = !level;
   elements.botField.hidden = true;
   elements.typeField.hidden = true;
-  syncTheme();
+  // 폐허로 바뀔 때는 화면이 다 탄 뒤에 설정을 펼쳐, 밝은 설정 화면이 먼저 보이지 않게 한다.
+  syncTheme(() => {
+    if (picked !== level) return;
+    elements.setupForm.classList.toggle("picking", !level);
+    elements.settingsFields.hidden = !level;
+    elements.setupSubmit.hidden = !level;
+  });
 }
 
 function openSetup(nextMode) {
@@ -1044,7 +1056,7 @@ function startPresence() {
     if (screen === "room") {
       renderRoom();
       // 말풍선이 제때 사라지게 한다.
-      if (isCoop()) setTimeout(renderRoom, SAY_MS + 100);
+      if (mode === "duo") setTimeout(renderRoom, SAY_MS + 100);
     } else renderTitle();
   }, () => {});
 }
@@ -1220,10 +1232,10 @@ function scheduleBot() {
   }, waitMs);
 }
 
-function rejectWord(word, message) {
+// 틀린 까닭만 알리고 입력창은 비워 둔다. 바로 다음 단어를 칠 수 있다.
+function rejectWord(message) {
   showFeedback(message, true, 2600);
-  if (!elements.wordInput.value) elements.wordInput.value = word;
-  elements.wordInput.select();
+  buzz();
   elements.answerForm.classList.remove("shake");
   void elements.answerForm.offsetWidth;
   elements.answerForm.classList.add("shake");
@@ -1233,16 +1245,16 @@ async function submitWord(event) {
   event.preventDefault();
   if (currentRoom?.status !== "playing" || submitting) return;
   if (currentRoom.turnUid !== currentUser?.uid) {
-    if (isCoop() && mode === "duo") say(elements.wordInput.value);
+    if (mode === "duo") say(elements.wordInput.value);
     else showFeedback("아직 상대방 차례예요. 미리 써두는 건 괜찮아요!", false, 1600);
     return;
   }
   // 말하려던 글자가 차례가 바뀌는 순간 답으로 나가지 않게 한다.
-  if (isCoop() && performance.now() - myTurnSince < 400) return;
+  if (mode === "duo" && performance.now() - myTurnSince < 400) return;
   await sendWord(elements.wordInput.value);
 }
 
-// 협동전에서 내 차례가 아닐 때 쓴 글자를 내 캐릭터 위에 띄운다.
+// 같이하기에서 내 차례가 아닐 때 쓴 글자를 내 캐릭터 위에 띄운다.
 function say(value) {
   const text = value.trim().slice(0, 20);
   if (!text) return;
@@ -1251,9 +1263,9 @@ function say(value) {
     .catch((error) => showFeedback(userMessage(error), true));
 }
 
-// 상대가 띄운 글자를 그대로 낸다. 틀린 단어면 내 목숨이 깎인다.
+// 상대가 띄운 글자를 그대로 낸다. 틀린 단어면 낸 사람이 책임진다.
 function useSaying() {
-  if (!isCoop() || currentRoom?.turnUid !== currentUser.uid || submitting) return;
+  if (mode !== "duo" || currentRoom?.turnUid !== currentUser.uid || submitting) return;
   const text = sayingOf(partnerOf(currentRoom)?.uid);
   if (text) void sendWord(text);
 }
@@ -1268,9 +1280,11 @@ async function sendWord(word) {
   renderRoom();
   try {
     const { data } = await callRoom("submit", { word, turnSequence: currentRoom.turnSequence });
-    if (data?.retry) rejectWord(word, `${data.word}: ${data.message}`);
+    if (data?.retry) rejectWord(`${data.word}: ${data.message}`);
   } catch (error) {
-    rejectWord(word, userMessage(error));
+    // 틀린 게 아니라 보내지 못한 것이므로 쓴 단어를 돌려준다.
+    if (!elements.wordInput.value) elements.wordInput.value = word;
+    rejectWord(userMessage(error));
   } finally {
     submitting = false;
     renderRoom();
@@ -1337,14 +1351,17 @@ function timerLoop() {
 
 elements.answerForm.addEventListener("submit", submitWord);
 elements.wordInput.addEventListener("keydown", (event) => {
-  if (event.key !== "Tab" || event.shiftKey || elements.heroes[1].querySelector(".bubble").disabled) return;
-  if (!isCoop() || !sayingOf(partnerOf(currentRoom)?.uid)) return;
+  if (event.key !== "Tab" || event.shiftKey || mode !== "duo" || currentRoom?.turnUid !== currentUser?.uid) return;
+  if (!sayingOf(partnerOf(currentRoom)?.uid)) return;
   event.preventDefault();
   useSaying();
 });
-elements.heroes[1].querySelector(".bubble").addEventListener("click", useSaying);
-elements.heroes[1].querySelector(".bubble").addEventListener("pointerdown", (event) => event.preventDefault());
-elements.heroes[1].querySelector(".bubble").addEventListener("mousedown", (event) => event.preventDefault());
+document.querySelectorAll(".bubble").forEach((bubble) => {
+  bubble.addEventListener("click", useSaying);
+  // 말풍선을 눌러도 키보드가 내려가지 않게 한다.
+  bubble.addEventListener("pointerdown", (event) => event.preventDefault());
+  bubble.addEventListener("mousedown", (event) => event.preventDefault());
+});
 elements.allowProperNouns.addEventListener("change", () => { elements.mixedField.hidden = !elements.allowProperNouns.checked; });
 elements.wordInput.addEventListener("keydown", (event) => { if (event.isComposing && event.key === "Enter") event.preventDefault(); });
 // 버튼을 눌러도 입력창 포커스가 유지되어 모바일 키보드가 닫히지 않는다.
