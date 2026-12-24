@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>작은 하트를 내미는 찹쌀떡</title>
+  <style>
+    .squish{transform-origin:256px 404px;animation:squish 1.6s ease-in-out infinite}
+    .hair{transform-origin:254px 120px;animation:hair 1.6s ease-in-out infinite}
+    .a{animation:boil .5s steps(1) infinite}.b{animation:boil .5s steps(1) -.25s infinite}
+    .give{animation:give .2s linear infinite}
+    .beat{animation:beat .8s ease-in-out infinite}
+    .look{animation:look 4.8s ease-in-out infinite}
+    .sweat{animation:sweat 2.4s ease-in infinite}
+    @keyframes squish{0%,100%{transform:scale(1.04,.95)}50%{transform:scale(.97,1.03)}}
+    @keyframes hair{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}}
+    @keyframes boil{0%{opacity:1}50%,100%{opacity:0}}
+    @keyframes give{0%,100%{transform:translate(0,0)}50%{transform:translate(3px,-3px)}}
+    @keyframes beat{0%,100%{transform:scale(1)}40%{transform:scale(1.2)}}
+    @keyframes look{0%,40%,100%{transform:translateX(0)}48%,85%{transform:translateX(20px)}}
+    @keyframes sweat{0%,30%{opacity:0;transform:translateY(-8px)}45%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateY(34px)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}.b{opacity:0}}
+  </style>
+  <!-- 흰 테두리 -->
+  <g fill="#fff" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M208 400L204 458L188 462M300 402L306 458L322 462"/>
+    <g class="squish">
+      <path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82"/>
+      <g><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g>
+      <path d="M112 326C96 336 86 350 88 366"/>
+      <g class="give"><path d="M364 338C388 342 408 332 424 312"/>
+        <g transform="translate(440 284) rotate(10)"><path class="beat" d="M0 24C-20 10-30 0-30-12C-30-30-9-33 0-18C9-33 30-30 30-12C30 0 20 10 0 24Z"/></g></g>
+    </g>
+  </g>
+  <!-- 그림 -->
+  <g stroke="#3d3230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M208 400L204 458L188 462M300 402L306 458L322 462" fill="none"/>
+    <g class="squish">
+      <path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82" fill="none"/>
+      <g fill="#fffaf0"><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g>
+      <g stroke="none"><ellipse cx="178" cy="306" rx="23" ry="13" fill="#ffb3b3"/><ellipse cx="338" cy="306" rx="23" ry="13" fill="#ffb3b3"/></g>
+      <g class="look"><g fill="#3d3230" stroke="none"><circle cx="206" cy="276" r="11"/><circle cx="310" cy="276" r="11"/></g>
+      <path d="M244 294Q251 304 258 294Q265 304 272 294" fill="none" stroke-width="7"/></g>
+      <path class="sweat" d="M152 206C140 224 138 238 150 240C164 240 162 224 152 206Z" fill="#a9dcf5" stroke-width="5"/>
+      <path d="M112 326C96 336 86 350 88 366" fill="none"/>
+      <g class="give"><path d="M364 338C388 342 408 332 424 312" fill="none"/>
+        <g transform="translate(440 284) rotate(10)"><path class="beat" d="M0 24C-20 10-30 0-30-12C-30-30-9-33 0-18C9-33 30-30 30-12C30 0 20 10 0 24Z" fill="#ff6f86"/></g></g>
+    </g>
+  </g>
+</svg>

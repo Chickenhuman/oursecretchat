@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>삐져서 등 돌리고 쭈그려 앉은 찹쌀떡</title>
+  <style>
+    .a{animation:boil .5s steps(1) infinite}.b{animation:boil .5s steps(1) -.25s infinite}
+    @keyframes boil{0%{opacity:1}50%,100%{opacity:0}}
+    .huff{transform-origin:256px 432px;animation:huff 2s ease-in-out infinite}
+    .peek{animation:peek 4s ease-in-out infinite}
+    .poke{transform-origin:116px 366px;animation:poke .8s ease-in-out infinite}
+    .scrib{transform-origin:370px 102px;animation:scrib .5s steps(2) infinite}
+    @keyframes huff{0%,100%{transform:scale(1.02,.97)}50%{transform:scale(.98,1.03)}}
+    @keyframes peek{0%,45%,90%,100%{transform:translateX(84px)}55%,80%{transform:translateX(0)}}
+    @keyframes poke{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(8deg)}}
+    @keyframes scrib{0%{transform:rotate(-5deg)}100%{transform:rotate(7deg)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}.b{opacity:0}}
+  </style>
+  <!-- 흰 테두리 -->
+  <g fill="#fff" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <g class="huff"><g transform="translate(0 84) scale(1 .86)"><g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82"/></g><g><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g>
+      
+      </g></g>
+    <path class="poke" d="M116 366C92 376 78 396 72 424"/>
+    <path class="scrib" d="M374 84C346 82 344 122 374 122C410 122 408 62 366 62C318 62 316 142 376 142"/>
+    </g>
+  <!-- 그림 -->
+  <g stroke="#3d3230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <g class="huff"><g transform="translate(0 84) scale(1 .86)"><g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82" fill="none"/></g><g fill="#fffaf0"><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g>
+      <clipPath id="c"><path d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/></clipPath><g clip-path="url(#c)"><g class="peek"><ellipse cx="352" cy="306" rx="26" ry="15" fill="#ffb3b3" stroke="none"/><circle cx="350" cy="268" r="12" fill="#3d3230" stroke="none"/><path d="M328 246L366 256" fill="none"/><path d="M372 296Q382 288 390 298" fill="none" stroke-width="7"/></g></g>
+      <path d="M246 392Q256 372 256 356" fill="none" stroke-width="7"/></g></g>
+    <path class="poke" d="M116 366C92 376 78 396 72 424" fill="none"/>
+    <path class="scrib" d="M374 84C346 82 344 122 374 122C410 122 408 62 366 62C318 62 316 142 376 142" fill="none"/>
+    <path d="M36 446H92" fill="none" stroke-width="6" stroke-dasharray="4 14"/></g>
+</svg>

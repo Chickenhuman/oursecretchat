@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>신나서 전력 질주하는 찹쌀떡</title>
+  <style>
+    .a{animation:boil .5s steps(1) infinite}.b{animation:boil .5s steps(1) -.25s infinite}
+    @keyframes boil{0%{opacity:1}50%,100%{opacity:0}}
+    .hop{animation:hop .3s ease-in-out infinite}
+    .l1,.l2{animation:leg .3s linear infinite alternate}.l2{animation-direction:alternate-reverse}
+    .l1{transform-origin:214px 396px}.l2{transform-origin:296px 396px}
+    .w1{transform-origin:112px 300px;animation:arm .3s ease-in-out infinite alternate}
+    .w2{transform-origin:388px 300px;animation:arm .3s ease-in-out infinite alternate-reverse}
+    .wind{animation:wind .45s linear infinite}
+    .dust{transform-origin:112px 450px;animation:dust .6s ease-out infinite}
+    @keyframes hop{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+    @keyframes leg{from{transform:rotate(-48deg)}to{transform:rotate(48deg)}}
+    @keyframes arm{from{transform:rotate(-28deg)}to{transform:rotate(28deg)}}
+    @keyframes wind{0%{opacity:0;transform:translateX(34px)}40%{opacity:1}100%{opacity:0;transform:translateX(0)}}
+    @keyframes dust{0%{opacity:1;transform:scale(.4)}100%{opacity:0;transform:translateX(-26px) scale(1.2)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}.b{opacity:0}}
+  </style>
+  <!-- 흰 테두리 -->
+  <g fill="#fff" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <path class="wind" d="M56 210H20M48 280H8M60 350H26"/>
+    <g class="hop"><g transform="translate(46 24) rotate(8 256 260) scale(.86)">
+      <path class="l1" d="M214 400L206 462L230 468"/><path class="l2" d="M296 400L288 462L312 468"/>
+      <g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82"/></g><g><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g>
+      <path class="w1" d="M112 300C88 286 76 262 80 236"/><path class="w2" d="M388 300C412 286 424 262 420 236"/>
+      
+      </g></g>
+    <g class="dust"><path d="M92 470C62 470 58 440 82 436C84 412 122 412 126 434C150 434 150 470 126 470Z"/></g></g>
+  <!-- 그림 -->
+  <g stroke="#3d3230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path class="wind" d="M56 210H20M48 280H8M60 350H26" fill="none"/>
+    <g class="hop"><g transform="translate(46 24) rotate(8 256 260) scale(.86)">
+      <path class="l1" d="M214 400L206 462L230 468" fill="none"/><path class="l2" d="M296 400L288 462L312 468" fill="none"/>
+      <g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82" fill="none"/></g><g fill="#fffaf0"><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g><g stroke="none" fill="#ffb3b3"><ellipse cx="178" cy="306" rx="23" ry="13"/><ellipse cx="338" cy="306" rx="23" ry="13"/></g>
+      <path class="w1" d="M112 300C88 286 76 262 80 236" fill="none"/><path class="w2" d="M388 300C412 286 424 262 420 236" fill="none"/>
+      <path d="M186 280Q206 252 226 280M290 280Q310 252 330 280" fill="none" stroke-width="9"/>
+      <path d="M228 294H288C288 338 228 338 228 294Z" fill="#f58d8d" stroke-width="8"/></g></g>
+    <g class="dust"><path d="M92 470C62 470 58 440 82 436C84 412 122 412 126 434C150 434 150 470 126 470Z" fill="#fff"/></g></g>
+</svg>

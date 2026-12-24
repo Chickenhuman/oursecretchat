@@ -47,3 +47,24 @@ export function linkify(text) {
         return escapeHtml(part).replace(/\n/g, "<br>");
     }).join("");
 }
+
+export function getStickerCount(pack) {
+    return pack.images ? pack.images.length : pack.count;
+}
+
+// 스티커 한 칸을 size(px) 정사각형에 그리는 배경 스타일. 표시할 수 없으면 null.
+export function getStickerBackground(pack, index, size) {
+    if (pack.hidden) return null;
+    if (pack.images) {
+        const url = pack.images[index];
+        return url ? { url, size: `${size}px ${size}px`, position: "0px 0px" } : null;
+    }
+    const col = index % pack.cols;
+    const row = Math.floor(index / pack.cols);
+    const scale = size / (pack.totalWidth / pack.cols);
+    return {
+        url: pack.url,
+        size: `${pack.totalWidth * scale}px ${pack.totalHeight * scale}px`,
+        position: `${-col * size}px ${-row * size}px`
+    };
+}

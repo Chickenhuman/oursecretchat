@@ -954,7 +954,7 @@ html.excel-theme .command-guide-chip {
     from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
     import { firebaseConfig, googleWebClientId, STICKER_PACKS, emojiList, CURRENT_VERSION, RELEASE_DATE, PATCH_NOTES, UPDATE_SIGNATURE } from "./scripts/chat/config.js";
     import { parseMealCommand, resolveMealCommand, getMealCommandHelpText, getCommandGuideSections } from "./scripts/chat/menu.js";
-    import { escapeHtml, escapeAttribute, encodeInlineParam, decodeInlineParam, getMessagePreviewText, linkify } from "./scripts/chat/utils.js";
+    import { escapeHtml, escapeAttribute, encodeInlineParam, decodeInlineParam, getMessagePreviewText, linkify, getStickerCount, getStickerBackground } from "./scripts/chat/utils.js";
     import { openImageViewer } from "./scripts/chat/image-viewer.js";
     window.openImageViewer = openImageViewer;
     import { createSearchIndex, normalizeSearchText } from "./scripts/chat/search-index.js";
@@ -1034,21 +1034,15 @@ function switchTab(index) {
 
     // 스티커 그리드 생성
     content.innerHTML = "";
-    for(let i=0; i<pack.count; i++) {
+    const stickerCount = getStickerCount(pack);
+    for(let i=0; i<stickerCount; i++) {
+        const background = getStickerBackground(pack, i, 64); // 선택창용 64px
+        if (!background) continue;
         const div = document.createElement('div');
         div.className = 'sticker-item';
-        
-        // 좌표 계산
-        const col = i % pack.cols;
-        const row = Math.floor(i / pack.cols);
-        const unitSize = pack.totalWidth / pack.cols; // 1칸 크기 자동 계산
-        
-        // 선택창용 축소 비율 (64px 기준)
-        const scale = 64 / unitSize; 
-
-        div.style.backgroundImage = `url('${pack.url}')`;
-        div.style.backgroundSize = `${pack.totalWidth * scale}px ${pack.totalHeight * scale}px`;
-        div.style.backgroundPosition = `-${col * 64}px -${row * 64}px`;
+        div.style.backgroundImage = `url('${background.url}')`;
+        div.style.backgroundSize = background.size;
+        div.style.backgroundPosition = background.position;
         div.style.backgroundColor = 'transparent'; // ✨ 투명 배경 핵심
         
         div.onclick = () => sendSticker(i, currentPackIndex); // 팩 번호도 같이 전송
@@ -2867,21 +2861,13 @@ const msgBox = document.getElementById('messages');
             const idx = data.stickerIndex || 0;
             const pIdx = data.packIndex || 0;
             const pack = STICKER_PACKS[pIdx] || STICKER_PACKS[0];
-            const col = idx % pack.cols;
-            const row = Math.floor(idx / pack.cols);
-            const unitSize = pack.totalWidth / pack.cols;
-            const displaySize = 128;
-            const scale = displaySize / unitSize;
-            const bgW = pack.totalWidth * scale;
-            const bgH = pack.totalHeight * scale;
-            const bgX = -(col * displaySize);
-            const bgY = -(row * displaySize);
+            const background = getStickerBackground(pack, idx, 128);
 
-	        contentHtml = pack.hidden ? '(이모티콘)' : `
+	        contentHtml = !background ? '(이모티콘)' : `
 	            <div class="sticker-msg" style="
-	                background-image: url('${escapeAttribute(pack.url)}');
-	                background-size: ${bgW}px ${bgH}px;
-	                background-position: ${bgX}px ${bgY}px;
+	                background-image: url('${escapeAttribute(background.url)}');
+	                background-size: ${background.size};
+	                background-position: ${background.position};
 	                width: 128px; height: 128px;
                 background-color: transparent;
             "></div>`;

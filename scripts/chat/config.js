@@ -29,14 +29,31 @@ export const STICKER_PACKS = [
         totalHeight: 512,
         cols: 4,
         count: 8
+    },
+    {
+        // images: 낱개 파일 팩. 보낸 메시지는 순서 번호로 저장되므로 새 스티커는 맨 뒤에만 추가한다.
+        name: "찹쌀떡",
+        icon: "🍡",
+        images: [
+            "stickers/mochi-heart-animated.svg",
+            "stickers/mochi-miss-animated.svg",
+            "stickers/mochi-sulk-animated.svg",
+            "stickers/mochi-sleep-animated.svg",
+            "stickers/mochi-hungry-animated.svg",
+            "stickers/mochi-run-animated.svg",
+            "stickers/mochi-sorry-animated.svg",
+            "stickers/mochi-best-animated.svg",
+            "stickers/mochi-angry-animated.svg"
+        ]
     }
 ];
 
 export const emojiList = ["❤️","🧡","💛","💚","💙","💜","🤎","🖤","🤍","🥰","😍","😘","😊","🤣","😂","🥲","🥺","👍","👎","👏","🙏","🎉","🎂","🎁","💋","💍"];
 
-export const CURRENT_VERSION = "1.29";
+export const CURRENT_VERSION = "1.30";
 export const RELEASE_DATE = "2026/12/24";
 export const PATCH_NOTES = [
+    "움직이는 찹쌀떡 스티커 9개를 추가했어요. 스티커 창의 🍡 탭에서 보낼 수 있어요.",
     "크리스마스 테마 두 가지(빨간 니트, 눈 오는 밤)를 추가했어요. 12월 31일이 지나면 원래 쓰던 테마로 돌아가고, 그 뒤에도 설정의 테마 선택에서 다시 고를 수 있어요.",
     "인터넷이 끊겨도 로그아웃되지 않고, 메시지를 계속 보낼 수 있어요. 전송 중인 메시지는 흐리게 보이고 다시 연결되면 전송돼요. 전송이 끝나기 전에는 앱을 닫지 말아주세요.",
     "옛 대화를 보는 중에 새 메시지가 와도 화면이 내려가지 않고 '새 메시지 보기' 버튼이 떠요. 읽음 표시 1이 안 사라지거나 잘못 사라지던 문제도 고쳤어요.",

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>화나서 빵빵하게 부푼 찹쌀떡</title>
+  <style>
+    .a{animation:boil .5s steps(1) infinite}.b{animation:boil .5s steps(1) -.25s infinite}
+    @keyframes boil{0%{opacity:1}50%,100%{opacity:0}}
+    .puff{transform-origin:256px 410px;animation:puff 2.4s ease-in-out infinite}
+    .red{animation:red 2.4s ease-in-out infinite}
+    .steam{transform-origin:256px 120px;animation:steam 2.4s ease-out infinite}
+    @keyframes puff{0%,100%{transform:scale(.86,.82)}40%{transform:scale(1.12,1.04)}46%{transform:scale(1.14,1.05)}52%{transform:scale(1.11,1.04)}58%{transform:scale(1.14,1.05)}64%{transform:scale(1.11,1.04)}70%{transform:scale(1.14,1.05)}}
+    @keyframes red{0%,100%{opacity:0}40%,70%{opacity:.75}}
+    @keyframes steam{0%,40%{opacity:0;transform:translateY(20px) scale(.8)}52%,68%{opacity:1}85%,100%{opacity:0;transform:translateY(-34px) scale(1.05)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}.b{opacity:0}.red{opacity:.6}}
+  </style>
+  <!-- 흰 테두리 -->
+  <g fill="#fff" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M208 410L204 458L188 462M300 412L306 458L322 462"/>
+    <g class="steam"><path d="M0 0C-22 0-26-26-6-30C-4-50 28-48 28-28C46-26 44 0 26 0Z" transform="translate(86 108)"/><path d="M0 0C-22 0-26-26-6-30C-4-50 28-48 28-28C46-26 44 0 26 0Z" transform="translate(404 108)"/></g>
+    <g class="puff"><g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82"/></g><g><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g>
+      
+      
+      <path d="M112 340C92 336 78 344 70 358M390 340C410 336 424 344 432 358"/></g></g>
+  <!-- 그림 -->
+  <g stroke="#3d3230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M208 410L204 458L188 462M300 412L306 458L322 462" fill="none"/>
+    <g class="steam"><path d="M0 0C-22 0-26-26-6-30C-4-50 28-48 28-28C46-26 44 0 26 0Z" transform="translate(86 108)" fill="#fff"/><path d="M0 0C-22 0-26-26-6-30C-4-50 28-48 28-28C46-26 44 0 26 0Z" transform="translate(404 108)" fill="#fff"/></g>
+    <g class="puff"><g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82" fill="none"/></g><g fill="#fffaf0"><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g><path class="red" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z" fill="#ff8d7d"/>
+      <g stroke="none" fill="#ff7d7d"><ellipse cx="172" cy="312" rx="29" ry="19"/><ellipse cx="344" cy="312" rx="29" ry="19"/></g><g fill="#3d3230" stroke="none"><circle cx="206" cy="276" r="11"/><circle cx="310" cy="276" r="11"/></g>
+      <path d="M178 236L226 256M338 236L290 256" fill="none" stroke-width="11"/><path d="M240 314Q258 296 276 314" fill="none" stroke-width="8"/>
+      <path d="M112 340C92 336 78 344 70 358M390 340C410 336 424 344 432 358" fill="none"/></g></g>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>절하다가 굴러가 버린 찹쌀떡</title>
+  <style>
+    .a{animation:boil .5s steps(1) infinite}.b{animation:boil .5s steps(1) -.25s infinite}
+    @keyframes boil{0%{opacity:1}50%,100%{opacity:0}}
+    .go{animation:go 4.8s ease-in-out infinite}
+    .roll{transform-origin:256px 302px;animation:roll 4.8s ease-in-out infinite}
+    .kick{animation:kick .25s linear infinite}
+    @keyframes go{0%,34%,96%,100%{transform:translateX(-90px)}54%,78%{transform:translate(90px,26px)}}
+    @keyframes roll{0%,8%,96%,100%{transform:rotate(0)}18%,34%{transform:rotate(42deg)}54%{transform:rotate(188deg)}60%{transform:rotate(174deg)}66%,78%{transform:rotate(180deg)}}
+    @keyframes kick{0%,100%{transform:translateX(-4px)}50%{transform:translateX(4px)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}.b{opacity:0}.roll{transform:rotate(30deg)}}
+  </style>
+  <!-- 흰 테두리 -->
+  <g fill="#fff" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <g class="go"><g class="roll"><g transform="translate(56 95) scale(.78)">
+      <g class="kick"><path d="M208 400L204 458L188 462M300 402L306 458L322 462"/></g><g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82"/></g><g><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g>
+      <path d="M116 330C104 350 108 368 126 380M386 330C398 350 394 368 376 380"/>
+      
+      </g></g></g></g>
+  <!-- 그림 -->
+  <g stroke="#3d3230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <g class="go"><g class="roll"><g transform="translate(56 95) scale(.78)">
+      <g class="kick"><path d="M208 400L204 458L188 462M300 402L306 458L322 462" fill="none"/></g><g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82" fill="none"/></g><g fill="#fffaf0"><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g><g stroke="none" fill="#ffb3b3"><ellipse cx="178" cy="306" rx="23" ry="13"/><ellipse cx="338" cy="306" rx="23" ry="13"/></g>
+      <path d="M116 330C104 350 108 368 126 380M386 330C398 350 394 368 376 380" fill="none"/>
+      <path d="M190 262L214 276L190 290M326 262L302 276L326 290" fill="none" stroke-width="10"/><path d="M240 308Q249 296 258 308Q267 320 276 308" fill="none" stroke-width="8"/>
+      <path d="M152 206C140 224 138 238 150 240C164 240 162 224 152 206Z" fill="#a9dcf5" stroke-width="5"/></g></g></g></g>
+</svg>

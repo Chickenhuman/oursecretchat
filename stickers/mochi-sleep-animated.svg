@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>납작하게 퍼져서 자는 찹쌀떡</title>
+  <style>
+    .a{animation:boil .5s steps(1) infinite}.b{animation:boil .5s steps(1) -.25s infinite}
+    @keyframes boil{0%{opacity:1}50%,100%{opacity:0}}
+    .breath{transform-origin:256px 430px;animation:breath 3s ease-in-out infinite}
+    .snot{transform-origin:260px 378px;animation:snot 3s ease-in-out infinite}
+    .z{animation:z 3s ease-in-out infinite}.z2{animation-delay:.4s}.z3{animation-delay:.8s}
+    @keyframes breath{0%,100%{transform:scale(1.02,.94)}50%{transform:scale(.99,1.1)}}
+    @keyframes snot{0%,100%{transform:scale(.35)}50%{transform:scale(1.15)}}
+    @keyframes z{0%,100%{opacity:0;transform:translateY(12px)}35%,75%{opacity:1;transform:translateY(0)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}.b{opacity:0}}
+  </style>
+  <!-- 흰 테두리 -->
+  <g fill="#fff" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M76 408C54 414 40 424 28 438M436 408C458 414 472 424 484 438"/>
+    <g class="breath"><g transform="translate(0 182)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82"/></g><g><path class="a" d="M70 420C46 376 84 326 152 308C212 294 300 294 360 308C430 326 466 376 442 420C400 440 112 440 70 420Z"/><path class="b" d="M74 422C52 380 80 322 150 312C210 290 304 298 364 312C426 322 460 382 438 422C396 436 116 442 74 422Z"/></g>
+      </g>
+    <g class="snot"><circle cx="276" cy="360" r="24"/></g>
+    <g transform="translate(330 226) scale(0.9)"><path class="z" d="M0 0H40L0 44H40"/></g><g transform="translate(376 170) scale(1.15)"><path class="z z2" d="M0 0H40L0 44H40"/></g><g transform="translate(424 96) scale(1.4)"><path class="z z3" d="M0 0H40L0 44H40"/></g></g>
+  <!-- 그림 -->
+  <g stroke="#3d3230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M76 408C54 414 40 424 28 438M436 408C458 414 472 424 484 438" fill="none"/>
+    <g class="breath"><g transform="translate(0 182)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82" fill="none"/></g><g fill="#fffaf0"><path class="a" d="M70 420C46 376 84 326 152 308C212 294 300 294 360 308C430 326 466 376 442 420C400 440 112 440 70 420Z"/><path class="b" d="M74 422C52 380 80 322 150 312C210 290 304 298 364 312C426 322 460 382 438 422C396 436 116 442 74 422Z"/></g><g stroke="none" fill="#ffb3b3"><ellipse cx="164" cy="392" rx="23" ry="13"/><ellipse cx="348" cy="392" rx="23" ry="13"/></g>
+      <path d="M160 364Q180 376 200 364M312 364Q332 376 352 364" fill="none" stroke-width="9"/><path d="M242 386Q256 396 270 386" fill="none" stroke-width="7"/></g>
+    <g class="snot"><circle cx="276" cy="360" r="24" fill="#cdebfa"/><path stroke="#fff" d="M265 352Q268 346 274 345" fill="none" stroke-width="5"/></g>
+    <g transform="translate(330 226) scale(0.9)"><path class="z" d="M0 0H40L0 44H40" fill="none"/></g><g transform="translate(376 170) scale(1.15)"><path class="z z2" d="M0 0H40L0 44H40" fill="none"/></g><g transform="translate(424 96) scale(1.4)"><path class="z z3" d="M0 0H40L0 44H40" fill="none"/></g></g>
+</svg>

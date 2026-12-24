@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>선글라스 끼고 엄지 척 하는 찹쌀떡</title>
+  <style>
+    .a{animation:boil .5s steps(1) infinite}.b{animation:boil .5s steps(1) -.25s infinite}
+    @keyframes boil{0%{opacity:1}50%,100%{opacity:0}}
+    .squish{transform-origin:256px 404px;animation:squish 1.6s ease-in-out infinite}
+    .shade{animation:shade 4s ease-in infinite}
+    .thumb{transform-origin:380px 340px;animation:thumb 1.6s ease-in-out infinite}
+    .spark{transform-origin:448px 122px;animation:spark 1.6s ease-in-out infinite}.s2{transform-origin:396px 166px;animation-delay:.4s}
+    @keyframes squish{0%,100%{transform:scale(1.03,.96)}50%{transform:scale(.98,1.02)}}
+    @keyframes shade{0%{opacity:0;transform:translateY(-150px)}12%{opacity:1;transform:translateY(8px)}16%,94%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(0)}}
+    @keyframes thumb{0%,100%{transform:rotate(5deg)}40%{transform:rotate(-9deg)}}
+    @keyframes spark{0%,100%{transform:scale(0)}50%{transform:scale(1.1)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}.b{opacity:0}}
+  </style>
+  <!-- 흰 테두리 -->
+  <g fill="#fff" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(-34 0)"><path d="M208 400L204 458L188 462M300 402L306 458L322 462"/>
+    <g class="squish"><g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82"/></g><g><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g><path d="M112 326C96 336 86 350 88 366"/>
+      
+      <g class="shade"></g></g>
+    <g class="thumb"><path d="M372 344C400 346 420 334 434 312"/>
+      <g><path d="M424 250C424 226 432 206 446 196C462 196 464 214 458 242H496C510 246 510 262 500 266C508 274 504 286 494 288C498 298 490 308 480 308H436C420 306 414 270 424 250Z"/></g></g></g>
+    <path class="spark" d="M448 138V106M432 122H464"/><path class="spark s2" d="M396 176V156M386 166H406"/></g>
+  <!-- 그림 -->
+  <g stroke="#3d3230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(-34 0)"><path d="M208 400L204 458L188 462M300 402L306 458L322 462" fill="none"/>
+    <g class="squish"><g transform="translate(0 0)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82" fill="none"/></g><g fill="#fffaf0"><path class="a" d="M128 392C92 350 98 250 132 190C160 138 214 112 262 118C326 122 372 170 386 240C398 304 404 362 374 396C330 420 168 420 128 392Z"/><path class="b" d="M124 388C96 340 102 256 128 196C152 142 210 116 258 114C322 116 376 166 382 236C394 298 410 356 378 392C334 422 172 416 124 388Z"/></g><g stroke="none" fill="#ffb3b3"><ellipse cx="178" cy="322" rx="23" ry="13"/><ellipse cx="338" cy="322" rx="23" ry="13"/></g><path d="M112 326C96 336 86 350 88 366" fill="none"/>
+      <g fill="#3d3230" stroke="none"><circle cx="206" cy="276" r="11"/><circle cx="310" cy="276" r="11"/></g><path d="M240 326Q262 342 284 318" fill="none" stroke-width="8"/>
+      <g class="shade"><path d="M118 254H392" fill="none"/><path d="M156 248H250C250 300 236 312 204 312C170 312 156 296 156 248Z" fill="#3d3230"/><path d="M266 248H360C360 296 346 312 312 312C280 312 266 300 266 248Z" fill="#3d3230"/><path d="M178 264L194 288M288 264L304 288" fill="none" stroke="#fff" stroke-width="8"/></g></g>
+    <g class="thumb"><path d="M372 344C400 346 420 334 434 312" fill="none"/>
+      <g fill="#fffaf0"><path d="M424 250C424 226 432 206 446 196C462 196 464 214 458 242H496C510 246 510 262 500 266C508 274 504 286 494 288C498 298 490 308 480 308H436C420 306 414 270 424 250Z"/></g></g></g>
+    <path class="spark" d="M448 138V106M432 122H464" fill="none"/><path class="spark s2" d="M396 176V156M386 166H406" fill="none"/></g>
+</svg>

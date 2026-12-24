@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>배고파서 홀쭉해진 찹쌀떡</title>
+  <style>
+    .a{animation:boil .5s steps(1) infinite}.b{animation:boil .5s steps(1) -.25s infinite}
+    @keyframes boil{0%{opacity:1}50%,100%{opacity:0}}
+    .sway{transform-origin:222px 404px;animation:sway 2s ease-in-out infinite}
+    .legA{animation:shake .2s linear infinite}.legB{animation:shake .2s linear -.1s infinite}
+    .rumble{animation:shake .15s linear infinite}
+    .drool{transform-origin:232px 274px;animation:drool 2s ease-in infinite}
+    .think{transform-origin:398px 118px;animation:think 2s ease-in-out infinite}
+    @keyframes sway{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(7deg)}}
+    @keyframes shake{0%,100%{transform:translateX(-2px)}50%{transform:translateX(3px)}}
+    @keyframes drool{0%{transform:scaleY(.2)}80%{transform:scaleY(1.6)}100%{transform:scaleY(.2)}}
+    @keyframes think{0%,100%{transform:scale(.97)}50%{transform:scale(1.04)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}.b{opacity:0}}
+  </style>
+  <!-- 흰 테두리 -->
+  <g fill="#fff" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <path class="legA" d="M202 404L196 460L180 464"/><path class="legB" d="M242 404L248 460L264 464"/>
+    <g class="sway"><g transform="translate(-32 16)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82"/></g><g><path class="a" d="M176 402C158 350 172 300 166 250C158 190 180 136 220 134C264 134 284 190 276 250C270 300 286 350 268 402C250 414 194 414 176 402Z"/><path class="b" d="M174 400C162 352 168 298 168 248C162 186 184 138 222 132C262 138 280 188 278 248C272 302 282 348 270 400C246 416 198 412 174 400Z"/></g>
+      <path d="M172 300C150 318 146 346 150 376M272 300C294 318 298 346 294 376"/>
+      
+      
+      </g>
+    <g class="think"><circle cx="306" cy="214" r="7"/><circle cx="326" cy="188" r="11"/>
+      <ellipse cx="398" cy="118" rx="84" ry="70"/>
+      </g></g>
+  <!-- 그림 -->
+  <g stroke="#3d3230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path class="legA" d="M202 404L196 460L180 464" fill="none"/><path class="legB" d="M242 404L248 460L264 464" fill="none"/>
+    <g class="sway"><g transform="translate(-32 16)"><path class="hair" d="M250 120C246 96 236 84 222 80M256 120C258 92 270 78 288 82" fill="none"/></g><g fill="#fffaf0"><path class="a" d="M176 402C158 350 172 300 166 250C158 190 180 136 220 134C264 134 284 190 276 250C270 300 286 350 268 402C250 414 194 414 176 402Z"/><path class="b" d="M174 400C162 352 168 298 168 248C162 186 184 138 222 132C262 138 280 188 278 248C272 302 282 348 270 400C246 416 198 412 174 400Z"/></g>
+      <path d="M172 300C150 318 146 346 150 376M272 300C294 318 298 346 294 376" fill="none"/>
+      <path d="M188 222L204 230L188 238M256 222L240 230L256 238" fill="none" stroke-width="8"/>
+      <ellipse cx="222" cy="264" rx="13" ry="16" fill="#f58d8d" stroke-width="7"/><path class="drool" d="M232 274C226 290 226 300 233 300C240 300 240 290 232 274Z" fill="#a9dcf5" stroke-width="5"/>
+      <path class="rumble" d="M194 340Q204 328 214 340T234 340T252 340" fill="none" stroke-width="7"/></g>
+    <g class="think"><circle cx="306" cy="214" r="7" fill="#fff"/><circle cx="326" cy="188" r="11" fill="#fff"/>
+      <ellipse cx="398" cy="118" rx="84" ry="70" fill="#fff"/>
+      <path d="M398 74C414 74 444 128 440 146C436 158 360 158 356 146C352 128 382 74 398 74Z" fill="#fffaf0" stroke-width="7"/><path d="M380 126H416V154H380Z" fill="#3d3230" stroke-width="5"/></g></g>
+</svg>
