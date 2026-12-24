@@ -71,10 +71,11 @@ body {
 .character-list svg { display: block; width: 100%; overflow: visible; }
 .ranking-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
 .ranking-screen h2 { width: fit-content; margin: 6px auto 0; padding: 0 10px; background: var(--mask); font-size: 38px; line-height: 1.1; }
-.tabs { display: grid; grid-template-columns: 1fr 1fr; }
+.tabs { display: grid; grid-template-columns: 1.15fr .85fr 1fr; }
 .tabs button { height: 48px; border: 3px solid var(--edge); background: var(--paper); font-size: 23px; cursor: pointer; }
 .tabs button:first-child { border-radius: 12px 0 0 12px; }
-.tabs button:last-child { margin-left: -3px; border-radius: 0 12px 12px 0; }
+.tabs button + button { margin-left: -3px; }
+.tabs button:last-child { border-radius: 0 12px 12px 0; }
 .tabs button[aria-pressed="true"] { background: var(--yellow); }
 .ranking-list { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .ranking-list li { min-height: 82px; padding: 8px 4px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; border-bottom: 2px dashed #a9b8c4; background: var(--mask); }
@@ -357,11 +358,14 @@ main > * { flex: none; }
 /* 협동전 */
 .app-shell[data-game="coop"] .players { display: none; }
 .battle { display: grid; gap: 2px; }
-.boss-bar { display: flex; align-items: center; gap: 10px; font-size: 20px; }
-.boss-bar strong { min-width: 58px; text-align: right; color: var(--red); font-size: 25px; line-height: 1; }
-.hp { flex: 1; height: 20px; border: 3px solid var(--edge); border-radius: 10px; background: var(--paper); overflow: hidden; }
-.hp > div { width: 100%; height: 100%; background: linear-gradient(#ff7a4a, #c4230c); transition: width .35s cubic-bezier(.2, .8, .3, 1); }
-.overcharged .hp > div { background: linear-gradient(#ffe0a0, #ff7a2a); }
+.boss-bar { position: relative; height: 40px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; border: 3px solid #f0e4d2; border-radius: 10px; background: #2b0f0a; overflow: hidden; color: #fff; text-shadow: 0 0 4px #000, 0 1px 3px #000, 0 0 2px #000; }
+.boss-bar > :is(b, strong) { position: relative; line-height: 1; white-space: nowrap; }
+.boss-bar b { font-size: 20px; }
+.boss-bar strong { font-size: 25px; }
+#hp-fill { position: absolute; inset: 0 auto 0 0; width: 100%; background: linear-gradient(#ff5a36, #b3230f); transition: width .35s cubic-bezier(.2, .8, .3, 1); }
+.overcharged #hp-fill { background: linear-gradient(#ffb347, #d3570f); }
+.critical .boss-bar { animation: hp-low .5s ease-in-out infinite alternate; }
+@keyframes hp-low { to { border-color: #ffb347; box-shadow: 0 0 14px rgba(255, 179, 71, .9); } }
 .battle-row { min-height: 158px; display: grid; grid-template-columns: minmax(0, 1fr) 124px minmax(0, 1fr); align-items: end; }
 .battle.alone .battle-row { grid-template-columns: 1fr 1.3fr; }
 .battle.alone .partner { display: none; }
@@ -373,9 +377,10 @@ main > * { flex: none; }
 .hero.fallen .hero-face { transform: rotate(90deg) scale(.8); filter: grayscale(1) brightness(.6); }
 .hero-name { max-width: 100%; margin-top: 4px; font-size: 22px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hero.active .hero-name { color: var(--red); }
-.hearts { height: 24px; display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 17px; white-space: nowrap; }
-.hearts svg { width: 22px; height: 21px; overflow: visible; fill: #ff4a3a; stroke: #0d0706; stroke-width: 2.5; }
-.hearts .lost { fill: #3a2720; stroke: var(--edge); animation: heart-break .6s .5s ease-out backwards; }
+.hearts { height: 32px; display: flex; align-items: center; justify-content: center; gap: 3px; font-size: 17px; white-space: nowrap; }
+.hearts svg { width: 29px; height: 28px; overflow: visible; fill: #ff2e2e; stroke: #fff2d0; stroke-width: 2.6; }
+.battle.alone .hearts svg { width: 34px; height: 32px; }
+.hearts .lost { fill: #0d0706; stroke: #96583f; animation: heart-break .6s .5s ease-out backwards; }
 @keyframes heart-break { 0% { fill: #ff4a3a; transform: scale(1.7) rotate(-14deg); } 40% { transform: scale(1.7) rotate(14deg); } }
 .hearts .lost { transform-box: fill-box; transform-origin: center; }
 .bubble { position: absolute; bottom: calc(100% - 4px); z-index: 2; width: max-content; max-width: 168px; min-height: 40px; padding: 4px 12px; border: 3px solid var(--edge); border-radius: 14px; background: #f0e4d2; color: #23303f; font-size: 22px; line-height: 1.1; overflow-wrap: anywhere; animation: bubble-in .18s ease-out; }
@@ -409,6 +414,29 @@ main > * { flex: none; }
 .burn-fire { background: linear-gradient(#ff5a1c, #ffb347); }
 .burn-ash { background: #0d0706; }
 .burn svg { position: absolute; left: 50%; top: 30%; width: min(300px, 70vw); margin: -50px 0 0 max(-150px, -35vw); overflow: visible; filter: drop-shadow(0 0 18px #ff3a1c); }
+
+/* 휴대폰 키보드가 올라온 동안의 좁은 화면 */
+.compact[data-screen="room"] .topbar { padding-block: 2px; }
+.compact[data-screen="room"] .topbar .icon-button { height: 36px; }
+.compact[data-screen="room"] #app-status { display: none; }
+.compact[data-screen="room"] main { gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+.compact[data-status="playing"] .control-card, .compact .chat:not(:focus-within) ol, .compact .chat:not(:focus-within) strong { display: none; }
+.compact .chat { padding-block: 5px; }
+.compact .battle-row { min-height: 0; align-items: center; }
+.compact .boss .robot { width: 82px; }
+.compact .turn-order { height: 28px; }
+.compact .hero-face { width: 44px; height: 40px; }
+.compact .hero-name { font-size: 18px; margin-top: 2px; }
+.compact .hearts { height: 26px; }
+.compact .hearts svg { width: 25px; height: 24px; }
+.compact .bubble { bottom: calc(100% - 38px); }
+.compact .versus :is(.robot, .face) { width: 68px; }
+.compact .versus .robot-slot { min-height: 60px; }
+.compact .mini { display: none; }
+.app-shell.compact .word { --size: max(38px, min(62px, 100cqw / var(--n, 3))); }
+.compact .turn-message { min-height: 22px; margin-top: 3px; font-size: 18px; }
+.compact .answer-form input, .compact .answer-form button { height: 48px; }
+.app-shell.compact[data-game="duel"][data-status="playing"] .players { margin-top: 34px; }
 
 @media (min-width: 640px) { .app-shell { border-inline: 4px solid var(--edge); } }
 @media (max-width: 380px) { .title-wrap span { font-size: 14px; letter-spacing: -.4px; } }

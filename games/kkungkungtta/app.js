@@ -13,7 +13,7 @@ import { firebaseConfig } from "../../scripts/chat/config.js";
 import { setGameActivity } from "../../scripts/game-presence.js";
 import { buzz, isSoundOn, letterGap, slamWord, tick, toggleSound, unlockSound } from "./effects.js";
 import { clearRobot, fireEyes, isDoomed, placeRobot, robotIcon, setDoom } from "./doom.js";
-import { attack, heal, speak, strike } from "./battle.js";
+import { attack, heal, revive, speak, strike } from "./battle.js";
 import { CHARACTERS, faceSvg, setFace } from "./characters.js";
 
 const app = initializeApp(firebaseConfig);
@@ -36,6 +36,7 @@ const DEFAULT_SETTINGS = {
   allowMixed: true,
   allowRetry: true,
   gameType: "versus",
+  bossLevel: "normal",
   botLevel: "hard",
   baseTurnSeconds: 12,
   speedUpEnabled: true,
@@ -53,7 +54,9 @@ const ROOM_ALIVE_MS = 10 * 60 * 1000;
 const BOT_UID = "bot";
 const CHARACTER_KEY = "kkungkungtta_character";
 const COOP_LIVES = 3;
-const HP_PER_PLAYER = 1500;
+// 대기 화면에 보여줄 한 사람 몫의 체력. functions/coop.js와 같아야 한다.
+const BOSS_HP = { easy: 1200, normal: 1500, hard: 2000, endless: 1000 };
+const BOSS_LEVELS = { easy: "쉬움", normal: "보통", hard: "어려움", endless: "무한" };
 // 캐릭터 말풍선이 떠 있는 시간
 const SAY_MS = 10_000;
 // 관전 채팅에서 사람마다 남겨두는 말의 수
@@ -79,6 +82,9 @@ const elements = {
   characterList: document.getElementById("character-list"),
   battle: document.getElementById("battle"),
   bossRobot: document.getElementById("boss-robot"),
+  bossField: document.getElementById("boss-field"),
+  bossLevel: document.getElementById("boss-level"),
+  bossName: document.getElementById("boss-name"),
   bossBar: document.querySelector(".boss-bar"),
   hpFill: document.getElementById("hp-fill"),
   hpValue: document.getElementById("hp-value"),
@@ -170,6 +176,9 @@ let battleKey = null;
 let finaleUntil = 0;
 let hpTimer = null;
 let wasPausing = false;
+// 무한 모드에서 초인공지능이 쓰러져 있는 동안
+let bossDownFrom = 0;
+let bossDownUntil = 0;
 let botTimer = null;
 let botSequence = null;
 let titleNoticeText = "";
@@ -256,6 +265,7 @@ function parseSettings(value) {
     allowMixed: value?.allowMixed !== false,
     allowRetry: value?.allowRetry !== false,
     gameType: value?.gameType === "coop" ? "coop" : "versus",
+    bossLevel: BOSS_LEVELS[value?.bossLevel] ? value.bossLevel : "normal",
     botLevel: value?.botLevel === "easy" ? "easy" : "hard",
     speedUpEnabled: value?.speedUpEnabled !== false,
     speedUpEvery: Number(value?.speedUpEvery ?? DEFAULT_SETTINGS.speedUpEvery),
@@ -276,6 +286,7 @@ function readSettingsForm() {
     allowProperNouns: elements.allowProperNouns.checked,
     allowMixed: elements.allowMixed.checked,
     allowRetry: elements.allowRetry.checked,
+    bossLevel: elements.bossLevel.value,
     // 혼자하기의 보스전은 혼자 하는 협동전이다.
     gameType: mode === "solo" ? elements.botLevel.value : elements.gameType.value,
     botLevel: elements.botLevel.value,
@@ -284,6 +295,11 @@ function readSettingsForm() {
     speedUpSeconds: elements.speedUpSeconds.value,
     minTurnSeconds: elements.minTurnSeconds.value,
   });
+}
+
+// 난이도는 초인공지능의 체력을 깎는 방식일 때만 고른다.
+function syncBossField() {
+  elements.bossField.hidden = (mode === "solo" ? elements.botLevel : elements.gameType).value !== "coop";
 }
 
 function fillSettingsForm(settingsInput) {
@@ -295,9 +311,11 @@ function fillSettingsForm(settingsInput) {
   elements.botField.hidden = mode !== "solo";
   elements.allowMixed.checked = settings.allowMixed;
   elements.allowRetry.checked = settings.allowRetry;
+  elements.bossLevel.value = settings.bossLevel;
   elements.mixedField.hidden = !settings.allowProperNouns;
   elements.gameType.value = settings.gameType;
   elements.typeField.hidden = mode !== "duo";
+  syncBossField();
   elements.speedUpEnabled.checked = settings.speedUpEnabled;
   elements.speedUpEvery.value = String(settings.speedUpEvery);
   elements.speedUpSeconds.value = String(settings.speedUpSeconds);
@@ -313,7 +331,8 @@ function formatRules(settingsInput) {
   const time = shrinks ? `${settings.baseTurnSeconds}초→${settings.minTurnSeconds}초` : `${settings.baseTurnSeconds}초`;
   // 영어와 숫자가 든 단어는 고유명사 목록에만 있다.
   const mixed = settings.allowProperNouns ? ` · 영숫자\u00a0${settings.allowMixed ? "O" : "X"}` : "";
-  return `${length} · ${time} · 고유명사\u00a0${settings.allowProperNouns ? "O" : "X"}${mixed}${settings.allowRetry ? "" : " · 재입력\u00a0X"}`;
+  const boss = settings.gameType === "coop" ? `${BOSS_LEVELS[settings.bossLevel]} · ` : "";
+  return `${boss}${length} · ${time} · 고유명사\u00a0${settings.allowProperNouns ? "O" : "X"}${mixed}${settings.allowRetry ? "" : " · 재입력\u00a0X"}`;
 }
 
 function toMillis(value) {
@@ -327,7 +346,7 @@ function isCoop(room = currentRoom) {
 
 // 협동전에서 단어가 끊긴 장면을 보여주는 중인지
 function isPausing(room) {
-  return room?.status === "playing" && ["miss", "stuck"].includes(room.lastResult?.kind)
+  return room?.status === "playing" && ["miss", "stuck", "stage"].includes(room.lastResult?.kind)
     && serverNow() < Number(room.turnStartsAtMs || 0);
 }
 
@@ -424,12 +443,15 @@ function renderBubble(bubble, room, player) {
   bubble.disabled = !(player && player.uid !== currentUser.uid && room.turnUid === currentUser.uid);
 }
 
+let shownMaxHp = 0;
 function setHp(hp, maxHp, delay = 0) {
   clearTimeout(hpTimer);
   hpTimer = setTimeout(() => {
-    elements.hpValue.textContent = hp.toLocaleString();
+    shownMaxHp = maxHp;
+    elements.hpValue.textContent = `${hp.toLocaleString()} / ${maxHp.toLocaleString()}`;
     elements.hpFill.style.width = `${(hp / Math.max(maxHp, hp, 1)) * 100}%`;
     elements.battle.classList.toggle("overcharged", hp > maxHp);
+    elements.battle.classList.toggle("critical", hp < maxHp * 0.25);
   }, delay);
 }
 
@@ -470,7 +492,8 @@ function renderBattle(room) {
     }
     renderBubble(hero.querySelector(".bubble"), room, player);
   });
-  placeRobot(elements.bossRobot, room.turnUid === BOT_UID && !isPausing(room) ? "think" : "idle");
+  const down = performance.now() > bossDownFrom && performance.now() < bossDownUntil;
+  placeRobot(elements.bossRobot, down ? "dead" : room.turnUid === BOT_UID && !isPausing(room) ? "think" : "idle");
 
   const order = [...room.players.map((player) => player.uid).filter((uid) => uid !== BOT_UID), BOT_UID];
   const orderKey = order.map((uid) => `${uid}${characterOf(uid)}${uid === BOT_UID || !playing || room.coop.lives?.[uid] > 0}`).join();
@@ -488,24 +511,28 @@ function renderBattle(room) {
 // 새로 벌어진 장면을 한 번만 연출한다.
 function playBattle(room) {
   if (!room.coop) {
-    const full = HP_PER_PLAYER * (mode === "duo" ? 2 : 1);
+    const level = parseSettings(room.settings).bossLevel;
+    const full = BOSS_HP[level] * (mode === "duo" ? 2 : 1);
     setHp(full, full);
+    elements.bossName.textContent = "초인공지능";
     return;
   }
-  const { hp, maxHp } = room.coop;
+  const { hp, maxHp, level, stage } = room.coop;
   const event = room.lastResult || {};
+  const bossName = level === "endless" ? `초인공지능 ${stage}단계` : "초인공지능";
   const key = `${event.kind}${event.atMs}`;
   if (key === battleKey) return;
   const arrived = battleKey === null;
   battleKey = key;
+  if (event.kind !== "stage" || arrived) elements.bossName.textContent = bossName;
   if (arrived || event.kind === "start") { setHp(hp, maxHp); return; }
   const letters = Array.from(event.word || "").length;
   const stamped = letterGap(letters || 1) * letters + 180;
   if (event.kind === "accepted" && event.uid === BOT_UID) {
     heal({ bar: elements.bossBar, layer: elements.effects, amount: event.points, delay: stamped });
     setHp(hp, maxHp, stamped);
-  } else if (event.kind === "accepted" || event.kind === "stuck") {
-    const stuck = event.kind === "stuck";
+  } else if (["accepted", "stuck", "stage"].includes(event.kind)) {
+    const stuck = event.kind === "stuck" || event.stuck === true;
     const hit = attack({
       word: elements.wordDisplay,
       hero: heroOf(event.uid).querySelector(".face"),
@@ -517,7 +544,20 @@ function playBattle(room) {
       critical: stuck,
       delay: stuck ? 250 : stamped,
     });
-    setHp(hp, maxHp, hit);
+    if (event.kind === "stage") {
+      // 쓰러뜨린 뒤 더 강해져서 되살아난다.
+      setHp(0, shownMaxHp || maxHp, hit);
+      bossDownFrom = performance.now() + hit;
+      bossDownUntil = bossDownFrom + 1_100;
+      setTimeout(renderRoom, hit + 10);
+      setTimeout(() => {
+        renderRoom();
+        if (battleKey !== key) return;
+        elements.bossName.textContent = bossName;
+        setHp(hp, maxHp);
+        revive({ boss: elements.bossRobot, layer: elements.effects, shell: elements.shell, text: `${stage}단계` });
+      }, hit + 1_120);
+    } else setHp(hp, maxHp, hit);
   } else if (event.kind === "miss") {
     strike({ hero: heroOf(event.uid).querySelector(".hero-face"), layer: elements.effects, shell: elements.shell, delay: stamped });
   }
@@ -730,7 +770,11 @@ function renderPlaying(room) {
   if (countdown > 0) setWordDisplay(String(Math.min(3, Math.ceil(countdown / 1000))), "count");
   else if (pausing && event.kind === "miss") {
     setWordDisplay(event.word || failureLabel(event.code), "wrong", { key: room.turnSequence, slam: true });
-  } else if ((pausing || finale) && event.kind === "stuck") setWordDisplay(event.word, "plain", { key: "stuck" });
+  } else if ((pausing || finale) && (event.kind === "stuck" || event.stuck)) setWordDisplay(event.word, "plain", { key: "stuck" });
+  else if (pausing) {
+    speakerUid = event.uid;
+    setWordDisplay(event.word, "next", { key: `stage${room.turnSequence}`, slam: true });
+  }
   else {
     setWordDisplay(room.lastWord || "", "next", {
       key: wordTurn,
@@ -747,7 +791,8 @@ function renderPlaying(room) {
   const whose = finale ? "" : myTurn ? "내 차례" : `${turnPlayer?.name || "상대방"}님 차례`;
   const turnName = `${turnPlayer?.name || "상대방"}님`;
   if (countdown > 0) elements.turnMessage.textContent = `곧 시작! 첫 순서는 ${myTurn ? "나" : turnName}`;
-  else if (pausing) elements.turnMessage.textContent = event.kind === "miss" ? missSentence(event) : "초인공지능이 막혔어요!";
+  else if (pausing) elements.turnMessage.textContent = event.kind === "miss" ? missSentence(event)
+    : event.kind === "stage" ? `${room.coop.stage - 1}단계를 쓰러뜨렸어요!` : "초인공지능이 막혔어요!";
   else elements.turnMessage.textContent = `${isPrompt ? "제시어 · " : ""}${whose}${finale ? "" : hint}`;
   const talking = mode === "duo" && !myTurn && !finale;
   setInputState({ open: mode !== "watch", talking, canSubmit: talking || (myTurn && countdown <= 0 && !pausing) });
@@ -774,10 +819,12 @@ function renderEnded(room) {
   setInputState({ open: myReady, canSubmit: false });
   elements.resultCopy.textContent = failureSentence(room);
   if (isCoop(room)) {
-    elements.resultTitle.textContent = room.endReason === "hp_zero" ? "승리!" : room.endReason === "word_limit" ? "무승부!" : "패배…";
+    elements.resultTitle.textContent = room.endReason === "hp_zero" ? "승리!" : room.coop?.level === "endless" ? `${room.coop.stage}단계!`
+      : room.endReason === "word_limit" ? "무승부!" : "패배…";
     elements.resultScore.textContent = room.players
       .filter((player) => player.uid !== BOT_UID)
-      .map((player) => `${player.name} 피해 ${(room.scores?.[player.uid] || 0).toLocaleString()}`).join(" · ");
+      .map((player) => `${player.name} 피해 ${(room.scores?.[player.uid] || 0).toLocaleString()}`).join(" · ")
+      + (room.soloRank ? ` · 무한 랭킹 ${room.soloRank}위` : "");
   } else if (mode !== "duo") {
     elements.resultTitle.textContent = `${myPoints}!`;
     elements.resultScore.textContent = room.soloRank ? `${partnerOf(room)?.name} 랭킹 ${room.soloRank}위` : "";
@@ -921,6 +968,7 @@ function showScreen(next) {
   elements.rankingScreen.hidden = next !== "ranking";
   elements.gameScreen.hidden = next !== "room";
   if (next !== "room") {
+    elements.effects.replaceChildren();
     elements.appStatus.textContent = "";
     elements.shell.dataset.status = "waiting";
     elements.shell.dataset.game = "versus";
@@ -940,6 +988,7 @@ function resetRoomState() {
   speakerKey = "";
   speakerUntil = 0;
   battleKey = null;
+  bossDownUntil = 0;
   finaleUntil = 0;
   clearTimeout(hpTimer);
   focusedSequence = null;
@@ -984,6 +1033,7 @@ function pick(level) {
   });
   elements.botField.hidden = true;
   elements.typeField.hidden = true;
+  syncBossField();
   // 폐허로 바뀔 때는 화면이 다 탄 뒤에 설정을 펼쳐, 밝은 설정 화면이 먼저 보이지 않게 한다.
   syncTheme(() => {
     if (picked !== level) return;
@@ -1023,7 +1073,7 @@ function renderRanking() {
       b: String(index + 1),
       span: entry.name,
       strong: formatPoints(entry.score),
-      small: `${formatRules(entry.settings)} · ${date.getMonth() + 1}/${date.getDate()}`,
+      small: `${entry.stage ? `${entry.stage}단계 · ` : ""}${formatRules(entry.settings)} · ${date.getMonth() + 1}/${date.getDate()}`,
     };
     Object.entries(parts).forEach(([tag, text]) => {
       const part = document.createElement(tag);
@@ -1384,6 +1434,8 @@ document.querySelectorAll(".bubble").forEach((bubble) => {
   bubble.addEventListener("pointerdown", (event) => event.preventDefault());
   bubble.addEventListener("mousedown", (event) => event.preventDefault());
 });
+elements.botLevel.addEventListener("change", syncBossField);
+elements.gameType.addEventListener("change", syncBossField);
 elements.allowProperNouns.addEventListener("change", () => { elements.mixedField.hidden = !elements.allowProperNouns.checked; });
 elements.wordInput.addEventListener("keydown", (event) => { if (event.isComposing && event.key === "Enter") event.preventDefault(); });
 // 버튼을 눌러도 입력창 포커스가 유지되어 모바일 키보드가 닫히지 않는다.
@@ -1524,5 +1576,17 @@ onAuthStateChanged(auth, (user) => {
   });
   elements.titleWord.appendChild(row);
 });
+// 휴대폰 키보드가 올라오면 남은 공간에 화면을 맞춰, 위쪽의 체력과 목숨이 밀려나지 않게 한다.
+function fitViewport() {
+  const view = window.visualViewport;
+  if (!view || view.scale > 1.01) return;
+  elements.shell.style.height = `${view.height}px`;
+  elements.shell.style.top = `${view.pageTop}px`;
+  elements.shell.classList.toggle("compact", view.height < 560);
+}
+window.visualViewport?.addEventListener("resize", fitViewport);
+window.visualViewport?.addEventListener("scroll", fitViewport);
+fitViewport();
+
 fillSettingsForm(readSavedSettings());
 requestAnimationFrame(timerLoop);

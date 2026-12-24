@@ -52,6 +52,7 @@
         <div class="tabs" role="group" aria-label="상대 봇">
           <button type="button" data-bot="hard" aria-pressed="true">초인공지능</button>
           <button type="button" data-bot="easy" aria-pressed="false">초보봇</button>
+          <button type="button" data-bot="endless" aria-pressed="false">무한 보스</button>
         </div>
         <ol id="ranking-list" class="ranking-list"></ol>
       </section>
@@ -71,6 +72,7 @@
         <div id="settings-fields">
           <label id="type-field" class="field"><span>방식</span><select id="game-type"><option value="versus" selected>대결</option><option value="coop">협동전</option></select></label>
           <label id="bot-field" class="field"><span>상대</span><select id="bot-level"><option value="hard" selected>초인공지능</option><option value="easy">초보봇</option><option value="coop">보스전</option></select></label>
+          <label id="boss-field" class="field"><span>난이도</span><select id="boss-level"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option><option value="endless">무한</option></select></label>
           <label class="field"><span>글자 수</span><select id="word-length"><option value="2">2글자</option><option value="3" selected>3글자</option><option value="4">4글자</option><option value="0">자유</option></select></label>
           <label class="switch-field"><span>고유명사 허용</span><input id="allow-proper-nouns" type="checkbox" checked></label>
           <label id="mixed-field" class="switch-field"><span>중간에 영어·숫자 허용</span><input id="allow-mixed" type="checkbox" checked></label>
@@ -101,7 +103,7 @@
       </section>
 
       <section id="battle" class="battle" aria-label="협동전" hidden>
-        <div class="boss-bar"><b>초인공지능</b><div class="hp"><div id="hp-fill"></div></div><strong id="hp-value"></strong></div>
+        <div class="boss-bar"><div id="hp-fill"></div><b id="boss-name">초인공지능</b><strong id="hp-value"></strong></div>
         <div class="battle-row">
           <article id="hero-0" class="hero"><button class="bubble" type="button" hidden></button><div class="hero-face"></div><div class="hero-name"></div><div class="hearts"></div></article>
           <div class="boss"><div id="boss-robot" class="robot-slot"></div><div id="turn-order" class="turn-order"></div></div>

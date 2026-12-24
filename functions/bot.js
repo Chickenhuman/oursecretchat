@@ -8,6 +8,10 @@ const MISTAKE_AFTER_TURN = 6;
 const MISTAKE_CHANCE = 0.12;
 // 이어갈 단어가 이만큼은 있는 단어를 먼저 고른다. 봇이나 제시어 때문에 한방으로 끝나지 않게 한다.
 const FRIENDLY_CONTINUATIONS = { easy: 30, hard: 5 };
+// 보스전의 난이도별 단어. mean은 국어사전에 이어갈 단어가 있긴 하지만 몇 개 안 되는 단어다.
+const KIND_CONTINUATIONS = 100;
+const MEAN_RANGE = [8, 60];
+const MEAN_CHANCE = 0.5;
 const PROMPT_CONTINUATIONS = 100;
 const FREE_LENGTH_LIMIT = 4;
 
@@ -20,7 +24,7 @@ function pickRandom(items, random) {
 }
 
 // 봇이 낼 단어를 고른다. 이을 단어가 없으면 빈 문자열을 돌려준다.
-function pickBotWord({ room, settings, dictionary, random = Math.random }) {
+function pickBotWord({ room, settings, dictionary, random = Math.random, words = "normal" }) {
   const { wordLength, allowProperNouns, allowMixed, botLevel } = settings;
   const used = new Set(room.usedWords || []);
   const starts = getAllowedStarts(getLastSyllable(room.lastWord));
@@ -40,8 +44,16 @@ function pickBotWord({ room, settings, dictionary, random = Math.random }) {
   if (!candidates.length && botLevel === "hard" && allowProperNouns) candidates = findIn("titles");
   if (!candidates.length) return "";
 
+  if (words === "mean" && random() < MEAN_CHANCE) {
+    const mean = candidates.filter((word) => {
+      const count = continuations(word, wordLength, dictionary, false);
+      return count >= MEAN_RANGE[0] && count <= MEAN_RANGE[1];
+    });
+    if (mean.length) return pickRandom(mean, random);
+  }
+  const enough = words === "kind" ? KIND_CONTINUATIONS : FRIENDLY_CONTINUATIONS[botLevel];
   const friendly = candidates.filter((word) => (
-    continuations(word, wordLength, dictionary, allowProperNouns) >= FRIENDLY_CONTINUATIONS[botLevel]
+    continuations(word, wordLength, dictionary, allowProperNouns) >= enough
   ));
   const word = pickRandom(friendly.length ? friendly : candidates, random);
 

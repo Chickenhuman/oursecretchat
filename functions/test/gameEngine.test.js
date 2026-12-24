@@ -16,7 +16,7 @@ const {
 const dictionary = require("../dictionary");
 const { pickBotWord, pickPromptWord } = require("../bot");
 const { addScore } = require("../ranking");
-const { changeHp, hpChange, isWiped, loseLife, newCoop, turnAfter } = require("../coop");
+const { changeHp, coopTurnMs, hpChange, isWiped, loseLife, newCoop, nextStage, turnAfter } = require("../coop");
 
 test("단어를 NFC 한글 형태로 정규화한다", () => {
   assert.equal(normalizeWord("  기차표  "), "기차표");
@@ -46,6 +46,7 @@ test("설정은 서버 허용 범위로 제한된다", () => {
     allowMixed: true,
     allowRetry: true,
     gameType: "versus",
+    bossLevel: "normal",
     botLevel: "hard",
     baseTurnSeconds: 30,
     speedUpEnabled: true,
@@ -145,7 +146,7 @@ test("초보봇은 가끔 틀리고 초인공지능은 이을 단어가 있으�
 
 test("초인공지능은 글자 수가 자유면 긴 단어도 낸다", () => {
   const settings = normalizeSettings({ wordLength: 0, botLevel: "hard" });
-  const lengths = Array.from({ length: 40 }, () => pickBotWord({ room: { turnNumber: 2, lastWord: "사과" }, settings, dictionary }).length);
+  const lengths = Array.from({ length: 200 }, () => pickBotWord({ room: { turnNumber: 2, lastWord: "사과" }, settings, dictionary }).length);
   assert.ok(Math.max(...lengths) > 4);
 });
 
@@ -214,15 +215,44 @@ test("협동전은 사람, 사람, 초인공지능 순서로 돌고 탈락한 �
 
 test("협동전에서 사람은 체력을 깎고 초인공지능은 절반만 회복한다", () => {
   const coop = newCoop([{ uid: "a" }, { uid: "b" }]);
-  assert.equal(changeHp(coop, hpChange("a", 180)).hp, 2820);
-  assert.equal(changeHp(coop, hpChange("bot", 175)).hp, 3088);
-  assert.equal(changeHp(coop, hpChange("a", 99999)).hp, 0);
+  assert.equal(changeHp(coop, hpChange(coop, "a", 180)).hp, 2820);
+  assert.equal(changeHp(coop, hpChange(coop, "bot", 175)).hp, 3079);
+  assert.equal(changeHp(coop, hpChange(coop, "a", 99999)).hp, 0);
 });
 
 test("보스전은 혼자서 봇과 번갈아 하고 체력도 한 사람 몫이다", () => {
   const players = [{ uid: "a" }, { uid: "bot" }];
   const coop = newCoop(players);
-  assert.deepEqual(coop, { hp: 1500, maxHp: 1500, lives: { a: 3 } });
+  assert.equal(coop.hp, 1500);
+  assert.deepEqual(coop.lives, { a: 3 });
   assert.equal(turnAfter(players, coop, "a"), "bot");
   assert.equal(turnAfter(players, coop, "bot"), "a");
+});
+
+test("보스 난이도가 오를수록 체력과 회복이 늘고 시간이 준다", () => {
+  const [easy, normal, hard] = ["easy", "normal", "hard"].map((level) => newCoop([{ uid: "a" }], level));
+  assert.ok(easy.hp < normal.hp && normal.hp < hard.hp);
+  assert.ok(easy.heal < normal.heal && normal.heal < hard.heal);
+  assert.deepEqual([easy, normal, hard].map((coop) => coopTurnMs(12000, coop)), [12000, 10800, 9000]);
+  assert.equal(coopTurnMs(3000, hard), 2500);
+  assert.equal(coopTurnMs(12000, null), 12000);
+});
+
+test("무한 모드는 단계마다 강해지고 목숨을 하나씩 돌려준다", () => {
+  let coop = loseLife(newCoop([{ uid: "a" }, { uid: "b" }], "endless"), "b");
+  coop = loseLife(loseLife(coop, "b"), "b");
+  const next = nextStage({ ...coop, hp: 0 });
+  assert.equal(next.stage, 2);
+  assert.deepEqual(next.lives, { a: 3, b: 1 });
+  assert.equal(next.hp, next.maxHp);
+  assert.ok(next.hp > coop.maxHp && next.heal > coop.heal && next.time < coop.time);
+});
+
+test("어려운 보스는 이을 단어가 있지만 적은 단어를 낸다", () => {
+  const settings = normalizeSettings({ wordLength: 3 });
+  for (let index = 0; index < 5; index += 1) {
+    const word = pickBotWord({ room: { lastWord: "바나나" }, settings, dictionary, words: "mean", random: () => index / 15 });
+    const count = dictionary.countWordsStartingWith(getAllowedStarts(word.at(-1)), 3);
+    assert.ok(count >= 8 && count <= 60, `${word} ${count}`);
+  }
 });

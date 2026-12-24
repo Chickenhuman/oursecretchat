@@ -16,7 +16,7 @@ const {
 const dictionary = require("./dictionary");
 const { BOT_NAMES, BOT_UID, pickBotWord, pickPromptWord } = require("./bot");
 const { addScore } = require("./ranking");
-const { STUCK_EXTRA, changeHp, hpChange, humansOf, isWiped, loseLife, newCoop, turnAfter } = require("./coop");
+const { STUCK_EXTRA, changeHp, coopTurnMs, hpChange, humansOf, isWiped, loseLife, newCoop, nextStage, turnAfter } = require("./coop");
 
 initializeApp();
 
@@ -34,6 +34,8 @@ const HANDOFF_MS = 700;
 const PROMPT_REVEAL_MS = 900;
 // 협동전에서 목숨을 잃거나 초인공지능이 막힌 장면을 보여준 뒤 새 제시어로 넘어간다.
 const COOP_PAUSE_MS = 1_800;
+// 무한 모드에서 쓰러졌다가 다음 단계로 되살아나는 장면
+const STAGE_PAUSE_MS = 3_200;
 const CHARACTERS = new Set(["cat", "dog", "rabbit", "bear", "chick", "dino"]);
 // 마감 직전에 보낸 단어가 네트워크 지연으로 늦게 도착해도 받아주는 시간.
 const LATE_SUBMIT_GRACE_MS = 1_000;
@@ -116,11 +118,13 @@ async function withRoom(request, handler) {
     // 혼자하기 판이 끝나면 어떤 이유로 끝났든 점수를 랭킹에 남긴다.
     const recordSolo = (scores) => {
       const score = Number(scores?.[uid]) || 0;
-      // 보스전의 점수는 준 피해라서 대결 랭킹과 섞지 않는다.
-      if (!isSolo(request) || room.coop || score <= 0) return null;
+      // 보스전의 점수는 준 피해라서 대결 랭킹과 섞지 않는다. 끝이 있는 난이도는 순위를 매기지 않는다.
+      const endless = room.coop?.level === "endless";
+      if (!isSolo(request) || (room.coop && !endless) || score <= 0) return null;
       const settings = normalizeSettings(room.settings);
       const entry = { uid, name: playerName(room, uid), score, settings, atMs: Date.now() };
-      const { boards, rank } = addScore(ranking.data()?.boards, settings.botLevel, entry);
+      const { boards, rank } = addScore(ranking.data()?.boards, endless ? "endless" : settings.botLevel,
+        endless ? { ...entry, stage: room.coop.stage } : entry);
       transaction.set(rankingRef, { boards, ...nowFields() });
       return rank;
     };
@@ -312,13 +316,13 @@ function endRoundFields({ room, loserUid, code, message, now, word = "" }) {
 }
 
 // 새 제시어를 던지고 다음 사람에게 차례를 넘긴다. 협동전에서 단어가 끊겼을 때 쓴다.
-function newPromptFields({ room, coop, afterUid, now }) {
+function newPromptFields({ room, coop, afterUid, now, pauseMs = COOP_PAUSE_MS }) {
   const settings = normalizeSettings(room.settings);
   const promptWord = pickPromptWord({ settings, dictionary, usedWords: room.usedWords });
   const promptLast = getLastSyllable(promptWord);
   const turnNumber = (Number(room.turnNumber) || 1) + 1;
-  const turnDurationMs = getTurnDurationMs(settings, turnNumber);
-  const turnStartsAtMs = now + COOP_PAUSE_MS;
+  const turnDurationMs = coopTurnMs(getTurnDurationMs(settings, turnNumber), coop);
+  const turnStartsAtMs = now + pauseMs;
   return {
     coop,
     usedWords: [...room.usedWords, promptWord],
@@ -347,8 +351,17 @@ function missFields({ room, uid, code, message, now, word = "" }) {
   };
 }
 
-function coopWinFields({ room, now }) {
+// 체력이 0이 됐을 때. 무한 모드면 다음 단계로 넘어가고, 아니면 이긴다.
+function coopWinFields({ room, coop, now, afterUid, lastResult }) {
+  if (coop.level === "endless") {
+    return {
+      ...newPromptFields({ room, coop: nextStage(coop), afterUid, now, pauseMs: STAGE_PAUSE_MS }),
+      lastResult: { ...lastResult, stuck: lastResult.kind === "stuck", kind: "stage" },
+    };
+  }
   return {
+    coop,
+    lastResult,
     status: "ended",
     winnerUid: null,
     loserUid: BOT_UID,
@@ -368,7 +381,7 @@ function stuckFields({ room, now }) {
   const damage = Math.abs(Number(room.wordPoints.at(-1)) || 0) * STUCK_EXTRA;
   const coop = changeHp(room.coop, -damage);
   const lastResult = { kind: "stuck", uid: room.lastResult?.uid || null, word: room.lastWord, points: damage, atMs: now };
-  if (coop.hp <= 0) return { ...coopWinFields({ room, now }), coop, lastResult };
+  if (coop.hp <= 0) return coopWinFields({ room, coop, now, afterUid: BOT_UID, lastResult });
   return { ...newPromptFields({ room, coop, afterUid: BOT_UID, now }), lastResult };
 }
 
@@ -395,10 +408,10 @@ exports.startKungKungTta = onCall({ ...callableOptions, memory: "512MiB" }, (req
 
   const previousStarter = Number(room.starterIndex) === 1 ? 1 : 0;
   const starterIndex = room.status === "ended" ? (previousStarter + 1) % 2 : previousStarter;
-  const coop = settings.gameType === "coop" ? newCoop(room.players) : null;
+  const coop = settings.gameType === "coop" ? newCoop(room.players, settings.bossLevel) : null;
   const humans = humansOf(room.players);
   const turnUid = (coop ? humans[starterIndex % humans.length] : room.players[starterIndex]).uid;
-  const turnDurationMs = getTurnDurationMs(settings, 1);
+  const turnDurationMs = coopTurnMs(getTurnDurationMs(settings, 1), coop);
   const turnStartsAtMs = now + COUNTDOWN_MS;
   const promptWord = pickPromptWord({ settings, dictionary });
   const promptLast = getLastSyllable(promptWord);
@@ -467,6 +480,7 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
       room,
       settings: room.coop ? { ...settings, botLevel: "hard" } : settings,
       dictionary,
+      words: room.coop?.words,
     }) : request.data?.word;
     const late = receivedAtMs > Number(room.turnDeadlineMs || 0) + LATE_SUBMIT_GRACE_MS;
     if (botTurn && !submitted && room.coop) {
@@ -507,7 +521,7 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
       durationMs: Number(room.turnDurationMs),
     });
     // 협동전의 wordPoints에는 점수 대신 체력 변화(피해는 음수)를 적는다.
-    const change = room.coop ? hpChange(uid, points) : points;
+    const change = room.coop ? hpChange(room.coop, uid, points) : points;
     const coop = room.coop ? changeHp(room.coop, change) : null;
     const wordFields = {
       coop,
@@ -524,8 +538,9 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
 
     const accepted = { kind: "accepted", uid, word, points: Math.abs(change), atMs: now };
     if (coop?.hp <= 0) {
-      update({ ...wordFields, ...coopWinFields({ room, now }), lastResult: accepted });
-      return { accepted: true, ended: true, points, serverNowMs: now };
+      const killed = { ...room, usedWords: wordFields.usedWords, wordPoints: wordFields.wordPoints };
+      update({ ...wordFields, ...coopWinFields({ room: killed, coop, now, afterUid: uid, lastResult: accepted }) });
+      return { accepted: true, ended: coop.level !== "endless", points, serverNowMs: now };
     }
 
     if (usedWords.length >= MAX_WORDS_PER_ROUND) {
@@ -545,7 +560,7 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
     }
 
     const nextTurnNumber = turnNumber + 1;
-    const turnDurationMs = getTurnDurationMs(settings, nextTurnNumber);
+    const turnDurationMs = coopTurnMs(getTurnDurationMs(settings, nextTurnNumber), coop);
     const turnStartsAtMs = now + HANDOFF_MS;
     update({
       ...wordFields,

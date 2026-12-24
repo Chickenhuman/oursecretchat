@@ -78,6 +78,19 @@ export function heal({ bar, layer, amount, delay }) {
   tone({ at: delay, from: 90, to: 210, length: 260, volume: 0.14, type: "triangle" });
 }
 
+// 무한 모드에서 초인공지능이 더 강해져 되살아난다.
+export function revive({ boss, layer, shell, text }) {
+  popText(layer, centerOf(boss), text, 58, 0);
+  tone({ at: 0, from: 50, to: 320, length: 700, volume: 0.28, type: "sawtooth" });
+  if (reducedMotion.matches) return;
+  boss.animate([
+    { transform: "scale(.7)", filter: "brightness(.3)" },
+    { transform: "scale(1.35)", filter: "brightness(2)", offset: 0.5 },
+    { transform: "none", filter: "none" },
+  ], { duration: 640, easing: "ease-out" });
+  shake(shell, 12, 200);
+}
+
 // 틀린 사람은 초인공지능의 광선을 맞고 목숨을 하나 잃는다.
 export function strike({ hero, layer, shell, delay }) {
   tone({ at: delay, from: 1_300, to: 70, length: 420, volume: 0.2, type: "sawtooth" });
