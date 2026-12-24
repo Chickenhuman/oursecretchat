@@ -16,7 +16,7 @@ const {
 const dictionary = require("./dictionary");
 const { BOT_NAMES, BOT_UID, pickBotWord, pickPromptWord } = require("./bot");
 const { addScore } = require("./ranking");
-const { STUCK_EXTRA, changeHp, hpChange, isWiped, loseLife, newCoop, turnAfter } = require("./coop");
+const { STUCK_EXTRA, changeHp, hpChange, humansOf, isWiped, loseLife, newCoop, turnAfter } = require("./coop");
 
 initializeApp();
 
@@ -116,7 +116,8 @@ async function withRoom(request, handler) {
     // 혼자하기 판이 끝나면 어떤 이유로 끝났든 점수를 랭킹에 남긴다.
     const recordSolo = (scores) => {
       const score = Number(scores?.[uid]) || 0;
-      if (!isSolo(request) || score <= 0) return null;
+      // 보스전의 점수는 준 피해라서 대결 랭킹과 섞지 않는다.
+      if (!isSolo(request) || room.coop || score <= 0) return null;
       const settings = normalizeSettings(room.settings);
       const entry = { uid, name: playerName(room, uid), score, settings, atMs: Date.now() };
       const { boards, rank } = addScore(ranking.data()?.boards, settings.botLevel, entry);
@@ -394,7 +395,9 @@ exports.startKungKungTta = onCall({ ...callableOptions, memory: "512MiB" }, (req
 
   const previousStarter = Number(room.starterIndex) === 1 ? 1 : 0;
   const starterIndex = room.status === "ended" ? (previousStarter + 1) % 2 : previousStarter;
-  const turnUid = room.players[starterIndex].uid;
+  const coop = settings.gameType === "coop" ? newCoop(room.players) : null;
+  const humans = humansOf(room.players);
+  const turnUid = (coop ? humans[starterIndex % humans.length] : room.players[starterIndex]).uid;
   const turnDurationMs = getTurnDurationMs(settings, 1);
   const turnStartsAtMs = now + COUNTDOWN_MS;
   const promptWord = pickPromptWord({ settings, dictionary });
@@ -408,7 +411,7 @@ exports.startKungKungTta = onCall({ ...callableOptions, memory: "512MiB" }, (req
     wordPoints: [0],
     scores: Object.fromEntries(room.players.map((player) => [player.uid, 0])),
     soloRank: null,
-    coop: !isSolo(request) && settings.gameType === "coop" ? newCoop(room.players) : null,
+    coop,
     lastWord: promptWord,
     requiredSyllable: promptLast,
     allowedStarts: getAllowedStarts(promptLast),

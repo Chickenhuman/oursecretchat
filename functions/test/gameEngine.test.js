@@ -212,8 +212,16 @@ test("협동전은 사람, 사람, 초인공지능 순서로 돌고 탈락한 �
 });
 
 test("협동전에서 사람은 체력을 깎고 초인공지능은 절반만 회복한다", () => {
-  const coop = newCoop([{ uid: "a" }]);
+  const coop = newCoop([{ uid: "a" }, { uid: "b" }]);
   assert.equal(changeHp(coop, hpChange("a", 180)).hp, 2820);
   assert.equal(changeHp(coop, hpChange("bot", 175)).hp, 3088);
   assert.equal(changeHp(coop, hpChange("a", 99999)).hp, 0);
+});
+
+test("보스전은 혼자서 봇과 번갈아 하고 체력도 한 사람 몫이다", () => {
+  const players = [{ uid: "a" }, { uid: "bot" }];
+  const coop = newCoop(players);
+  assert.deepEqual(coop, { hp: 1500, maxHp: 1500, lives: { a: 3 } });
+  assert.equal(turnAfter(players, coop, "a"), "bot");
+  assert.equal(turnAfter(players, coop, "bot"), "a");
 });

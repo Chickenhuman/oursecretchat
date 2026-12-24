@@ -39,6 +39,7 @@
         <svg class="title-pencil" aria-hidden="true" viewBox="0 0 280 34"><path d="M4 30C60 20 120 33 178 24" class="title-stroke"/><g transform="rotate(-4 230 16)"><path d="M178 16L204 5V27Z" fill="#f6d9ae"/><path d="M178 16L187 12.2V19.8Z" fill="#23303f"/><path d="M204 5H258V27H204Z" fill="#2f9e78"/><path d="M258 5H265V27H258Z" fill="#b9c4cd"/><path d="M265 5H274Q277 16 274 27H265Z" fill="#f49aa8"/></g></svg>
         <div class="title-actions">
           <p id="title-notice" class="title-notice" role="status" hidden></p>
+          <button id="watch-button" class="secondary-button" type="button" hidden></button>
           <button id="solo-button" class="secondary-button" type="button" hidden>혼자하기</button>
           <button id="duo-button" class="primary-button" type="button" hidden>같이하기</button>
           <div class="title-row"><button id="character-button" class="secondary-button" type="button" hidden><span id="character-face"></span>캐릭터</button><button id="ranking-button" class="secondary-button" type="button" hidden>랭킹</button></div>
@@ -61,6 +62,7 @@
         <div id="bot-picker" class="bot-picker" role="group" aria-label="난이도">
           <button type="button" data-level="easy" aria-pressed="false">초보봇</button>
           <button type="button" data-level="hard" aria-pressed="false">초인공지능</button>
+          <button type="button" data-level="coop" aria-pressed="false">보스전</button>
         </div>
         <div id="type-picker" class="bot-picker" role="group" aria-label="게임 방식">
           <button type="button" data-level="versus" aria-pressed="false">대결</button>
@@ -68,7 +70,7 @@
         </div>
         <div id="settings-fields">
           <label id="type-field" class="field"><span>방식</span><select id="game-type"><option value="versus" selected>대결</option><option value="coop">협동전</option></select></label>
-          <label id="bot-field" class="field"><span>상대</span><select id="bot-level"><option value="hard" selected>초인공지능</option><option value="easy">초보봇</option></select></label>
+          <label id="bot-field" class="field"><span>상대</span><select id="bot-level"><option value="hard" selected>초인공지능</option><option value="easy">초보봇</option><option value="coop">보스전</option></select></label>
           <label class="field"><span>글자 수</span><select id="word-length"><option value="2">2글자</option><option value="3" selected>3글자</option><option value="4">4글자</option><option value="0">자유</option></select></label>
           <label class="switch-field"><span>고유명사 허용</span><input id="allow-proper-nouns" type="checkbox" checked></label>
           <label id="mixed-field" class="switch-field"><span>중간에 영어·숫자 허용</span><input id="allow-mixed" type="checkbox" checked></label>
@@ -102,7 +104,7 @@
         <div class="battle-row">
           <article id="hero-0" class="hero"><button class="bubble" type="button" hidden></button><div class="hero-face"></div><div class="hero-name"></div><div class="hearts"></div></article>
           <div class="boss"><div id="boss-robot" class="robot-slot"></div><div id="turn-order" class="turn-order"></div></div>
-          <article id="hero-1" class="hero"><button class="bubble" type="button" hidden></button><div class="hero-face"></div><div class="hero-name"></div><div class="hearts"></div></article>
+          <article id="hero-1" class="hero partner"><button class="bubble" type="button" hidden></button><div class="hero-face"></div><div class="hero-name"></div><div class="hearts"></div></article>
         </div>
       </section>
 
@@ -131,6 +133,12 @@
       </section>
       </div>
     </main>
+
+    <aside id="chat" class="chat" aria-label="관전 채팅" hidden>
+      <strong id="chat-who"></strong>
+      <ol id="chat-list" aria-live="polite"></ol>
+      <form id="chat-form" autocomplete="off"><label class="sr-only" for="chat-input">채팅</label><input id="chat-input" type="text" enterkeyhint="send" maxlength="60" placeholder="채팅"><button class="secondary-button" type="submit">보내기</button></form>
+    </aside>
   </div>
 
   <div id="effects" class="effects" aria-hidden="true"></div>

@@ -51,8 +51,10 @@ body {
 .bot-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .bot-picker button { height: 54px; border: 3px solid var(--edge); border-radius: 12px; background: var(--paper); font-size: 25px; cursor: pointer; }
 .bot-picker button[aria-pressed="true"] { background: var(--button); color: #fff; }
-.picking .bot-picker { margin-block: auto; grid-template-columns: 1fr; gap: 18px; }
-.picking .bot-picker button { height: 104px; font-size: 42px; }
+#bot-picker { grid-template-columns: .8fr 1.2fr .8fr; }
+#bot-picker button { font-size: 23px; }
+.picking .bot-picker, .picking #bot-picker { margin-block: auto; grid-template-columns: 1fr; gap: 18px; }
+.picking .bot-picker button, .picking #bot-picker button { height: 104px; font-size: 42px; }
 
 .title-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .title-row button { height: 56px; padding: 0; font-size: 24px; }
@@ -79,6 +81,23 @@ body {
 .ranking-list strong { font-size: 30px; line-height: 1.1; }
 .ranking-list small { grid-column: 2 / -1; color: var(--soft); font-size: 16px; }
 .ranking-list .none { display: block; padding: 28px 0; border: 0; background: none; text-align: center; }
+
+/* 관전 채팅. 좁은 화면은 아래, 넓은 화면은 옆에 붙는다. */
+.chat { flex: none; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border-top: 3px solid var(--edge); background: var(--paper); }
+.chat strong { font-size: 18px; line-height: 1.1; color: var(--soft); }
+.chat ol { max-height: 78px; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+.chat ol:empty { display: none; }
+.chat li b { margin-right: 8px; color: var(--soft); }
+.chat li.mine b { color: var(--red); }
+.chat form { display: flex; gap: 8px; }
+.chat input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 3px solid var(--edge); border-radius: 12px; background: var(--paper); font-size: 21px; }
+.chat input::placeholder { color: var(--soft); opacity: 1; }
+.chat button { padding: 0 14px; }
+@media (min-width: 1160px) {
+  .chat { position: absolute; left: calc(100% + 20px); top: 76px; bottom: 20px; width: 270px; padding: 14px; grid-template-rows: auto 1fr auto; border: 3px solid var(--edge); border-radius: 12px; }
+  .chat ol { max-height: none; }
+  .chat ol:empty { display: block; }
+}
 
 /* 타격 효과 */
 .effects { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
@@ -341,6 +360,8 @@ main > * { flex: none; }
 .hp > div { width: 100%; height: 100%; background: linear-gradient(#ff7a4a, #c4230c); transition: width .35s cubic-bezier(.2, .8, .3, 1); }
 .overcharged .hp > div { background: linear-gradient(#ffe0a0, #ff7a2a); }
 .battle-row { min-height: 158px; display: grid; grid-template-columns: minmax(0, 1fr) 124px minmax(0, 1fr); align-items: end; }
+.battle.alone .battle-row { grid-template-columns: 1fr 1.3fr; }
+.battle.alone .partner { display: none; }
 .boss { display: grid; justify-items: center; align-self: center; }
 .boss .robot { width: 118px; }
 .hero { position: relative; display: grid; justify-items: center; text-align: center; }

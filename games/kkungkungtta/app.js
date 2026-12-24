@@ -51,9 +51,11 @@ const ROOM_ALIVE_MS = 10 * 60 * 1000;
 const BOT_UID = "bot";
 const CHARACTER_KEY = "kkungkungtta_character";
 const COOP_LIVES = 3;
-const COOP_HP = 3000;
+const HP_PER_PLAYER = 1500;
 // 캐릭터 말풍선이 떠 있는 시간
 const SAY_MS = 10_000;
+// 관전 채팅에서 사람마다 남겨두는 말의 수
+const CHAT_KEEP = 8;
 
 const elements = {
   shell: document.getElementById("app-shell"),
@@ -89,6 +91,12 @@ const elements = {
   titleScreen: document.getElementById("title-screen"),
   titleWord: document.getElementById("title-word"),
   titleNotice: document.getElementById("title-notice"),
+  watchButton: document.getElementById("watch-button"),
+  chat: document.getElementById("chat"),
+  chatWho: document.getElementById("chat-who"),
+  chatList: document.getElementById("chat-list"),
+  chatForm: document.getElementById("chat-form"),
+  chatInput: document.getElementById("chat-input"),
   soloButton: document.getElementById("solo-button"),
   duoButton: document.getElementById("duo-button"),
   setupForm: document.getElementById("setup-form"),
@@ -135,7 +143,10 @@ const elements = {
 let currentUser = null;
 // title: 첫 화면, ranking: 기록, setup: 방 설정, room: 대기와 게임
 let screen = "title";
+// solo: 혼자하기, duo: 같이하기, watch: 다른 사람의 혼자하기 관전
 let mode = "duo";
+let watchUid = null;
+let chatKey = "";
 let currentRoom = null;
 let duoRoom = null;
 let entering = false;
@@ -260,7 +271,8 @@ function readSettingsForm() {
     baseTurnSeconds: elements.baseTurnSeconds.value,
     allowProperNouns: elements.allowProperNouns.checked,
     allowMixed: elements.allowMixed.checked,
-    gameType: elements.gameType.value,
+    // 혼자하기의 보스전은 혼자 하는 협동전이다.
+    gameType: mode === "solo" ? elements.botLevel.value : elements.gameType.value,
     botLevel: elements.botLevel.value,
     speedUpEnabled: elements.speedUpEnabled.checked,
     speedUpEvery: elements.speedUpEvery.value,
@@ -274,7 +286,7 @@ function fillSettingsForm(settingsInput) {
   elements.wordLength.value = String(settings.wordLength);
   elements.baseTurnSeconds.value = String(settings.baseTurnSeconds);
   elements.allowProperNouns.checked = settings.allowProperNouns;
-  elements.botLevel.value = settings.botLevel;
+  elements.botLevel.value = settings.gameType === "coop" ? "coop" : settings.botLevel;
   elements.botField.hidden = mode !== "solo";
   elements.allowMixed.checked = settings.allowMixed;
   elements.mixedField.hidden = !settings.allowProperNouns;
@@ -304,7 +316,7 @@ function toMillis(value) {
 }
 
 function isCoop(room = currentRoom) {
-  return mode === "duo" && parseSettings(room?.settings).gameType === "coop";
+  return parseSettings(room?.settings).gameType === "coop";
 }
 
 // 협동전에서 단어가 끊긴 장면을 보여주는 중인지
@@ -323,16 +335,31 @@ function playerFor(uid) {
   return currentRoom?.players?.find((player) => player.uid === uid) || null;
 }
 
+// 화면의 주인공. 관전할 때는 플레이하는 사람이다.
+function viewUid() {
+  return mode === "watch" ? watchUid : currentUser?.uid;
+}
+
 function myPlayer(room) {
-  return room?.players?.find((player) => player.uid === currentUser?.uid && !player.left) || null;
+  return room?.players?.find((player) => player.uid === viewUid() && !player.left) || null;
 }
 
 function partnerOf(room) {
-  return room?.players?.find((player) => player.uid !== currentUser?.uid) || null;
+  return room?.players?.find((player) => player.uid !== viewUid()) || null;
 }
 
 function lastSeenInRoom(player) {
   return Math.max(Number(player?.joinedAtMs) || 0, toMillis(presenceByUid.get(player?.uid)?.gameSeen));
+}
+
+function isFresh(presence, field) {
+  return serverNow() - toMillis(presence?.[field]) < PRESENCE_FRESH_MS;
+}
+
+// 혼자하기 중이라 구경할 수 있는 사람
+function soloPlayer() {
+  const found = [...presenceByUid].find(([uid, presence]) => uid !== currentUser?.uid && isFresh(presence, "soloSeen"));
+  return found ? { uid: found[0], name: found[1].name || "상대방" } : null;
 }
 
 // 상대가 열어둔 방이 있으면 그 상대를 돌려준다.
@@ -367,7 +394,7 @@ function renderTurnFace(room) {
   const speaking = performance.now() < speakerUntil;
   const uid = room.status === "playing"
     ? (speaking ? speakerUid : room.turnUid)
-    : mode === "solo" ? BOT_UID : currentUser.uid;
+    : mode === "duo" ? currentUser.uid : BOT_UID;
   if (isHardBot(uid)) {
     setFace(elements.gameRobot, "");
     placeRobot(elements.gameRobot, room.status === "playing" && room.turnUid === BOT_UID ? "think" : "idle");
@@ -394,15 +421,16 @@ function setHp(hp, maxHp, delay = 0) {
 
 // 협동전 화면의 왼쪽은 늘 나, 오른쪽은 상대다.
 function battleTeam(room) {
-  return [myPlayer(room), partnerOf(room)];
+  return [myPlayer(room), mode === "duo" ? partnerOf(room) : null];
 }
 
 function heroOf(uid) {
-  return elements.heroes[uid === currentUser.uid ? 0 : 1];
+  return elements.heroes[uid === viewUid() ? 0 : 1];
 }
 
 function renderBattle(room) {
   const playing = room.status !== "waiting" && Boolean(room.coop);
+  elements.battle.classList.toggle("alone", mode !== "duo");
   const myTurn = room.turnUid === currentUser.uid;
   battleTeam(room).forEach((player, index) => {
     const hero = elements.heroes[index];
@@ -435,7 +463,7 @@ function renderBattle(room) {
   });
   placeRobot(elements.bossRobot, room.turnUid === BOT_UID && !isPausing(room) ? "think" : "idle");
 
-  const order = [...room.players.map((player) => player.uid), BOT_UID];
+  const order = [...room.players.map((player) => player.uid).filter((uid) => uid !== BOT_UID), BOT_UID];
   const orderKey = order.map((uid) => `${uid}${characterOf(uid)}${uid === BOT_UID || !playing || room.coop.lives?.[uid] > 0}`).join();
   if (elements.turnOrder.dataset.key !== orderKey) {
     elements.turnOrder.dataset.key = orderKey;
@@ -450,7 +478,11 @@ function renderBattle(room) {
 
 // 새로 벌어진 장면을 한 번만 연출한다.
 function playBattle(room) {
-  if (!room.coop) { setHp(COOP_HP, COOP_HP); return; }
+  if (!room.coop) {
+    const full = HP_PER_PLAYER * (mode === "duo" ? 2 : 1);
+    setHp(full, full);
+    return;
+  }
   const { hp, maxHp } = room.coop;
   const event = room.lastResult || {};
   const key = `${event.kind}${event.atMs}`;
@@ -585,6 +617,8 @@ function setInputState({ open, canSubmit, talking = false }) {
 }
 
 function focusInput() {
+  // 채팅을 쓰던 글자가 답으로 나가지 않게 한다.
+  if (document.activeElement === elements.chatInput) return;
   if (document.visibilityState === "visible" && !elements.settingsDialog.open) {
     elements.wordInput.focus({ preventScroll: true });
   }
@@ -602,6 +636,13 @@ function isReady(room, uid) {
 }
 
 function renderStartControls(room) {
+  if (mode === "watch") {
+    elements.forfeitButton.hidden = true;
+    elements.settingsOpen.hidden = true;
+    elements.controlTitle.textContent = "";
+    configurePrimary({ label: "게임 시작", visible: false });
+    return;
+  }
   const partner = partnerOf(room);
   const canStart = Boolean(partner) && !partner.left;
   const partnerName = partner?.name || "상대방";
@@ -698,8 +739,8 @@ function renderPlaying(room) {
   if (countdown > 0) elements.turnMessage.textContent = `곧 시작! 첫 순서는 ${myTurn ? "나" : turnName}`;
   else if (pausing) elements.turnMessage.textContent = event.kind === "miss" ? missSentence(event) : "초인공지능이 막혔어요!";
   else elements.turnMessage.textContent = `${isPrompt ? "제시어 · " : ""}${whose}${finale ? "" : hint}`;
-  const talking = coop && !myTurn && !finale;
-  setInputState({ open: true, talking, canSubmit: talking || (myTurn && countdown <= 0 && !pausing) });
+  const talking = coop && mode === "duo" && !myTurn && !finale;
+  setInputState({ open: mode !== "watch", talking, canSubmit: talking || (myTurn && countdown <= 0 && !pausing) });
   if (myTurn && focusedSequence !== room.turnSequence) {
     focusedSequence = room.turnSequence;
     myTurnSince = performance.now();
@@ -708,13 +749,13 @@ function renderPlaying(room) {
   elements.controlTitle.textContent = "";
   configurePrimary({ label: "게임 시작", visible: false });
   elements.settingsOpen.hidden = true;
-  elements.forfeitButton.hidden = false;
+  elements.forfeitButton.hidden = mode === "watch";
   elements.forfeitButton.disabled = actionPending;
 }
 
 function renderEnded(room) {
   const winner = playerFor(room.winnerUid);
-  const myPoints = formatPoints(room.scores?.[currentUser.uid]);
+  const myPoints = formatPoints(room.scores?.[viewUid()]);
   setWordDisplay(room.failureWord || room.lastWord || "   ", room.failureWord ? "wrong" : "plain", {
     key: room.turnSequence,
     slam: Boolean(room.failureWord),
@@ -722,13 +763,14 @@ function renderEnded(room) {
   renderHistory(room, room.failureWord || failureLabel(room.endReason));
   setInputState({ open: myReady, canSubmit: false });
   elements.resultCopy.textContent = failureSentence(room);
-  if (mode === "solo") {
-    elements.resultTitle.textContent = `${myPoints}!`;
-    elements.resultScore.textContent = room.soloRank ? `${partnerOf(room)?.name} 랭킹 ${room.soloRank}위` : "";
-  } else if (isCoop(room)) {
+  if (isCoop(room)) {
     elements.resultTitle.textContent = room.endReason === "hp_zero" ? "승리!" : room.endReason === "word_limit" ? "무승부!" : "패배…";
     elements.resultScore.textContent = room.players
+      .filter((player) => player.uid !== BOT_UID)
       .map((player) => `${player.name} 피해 ${(room.scores?.[player.uid] || 0).toLocaleString()}`).join(" · ");
+  } else if (mode !== "duo") {
+    elements.resultTitle.textContent = `${myPoints}!`;
+    elements.resultScore.textContent = room.soloRank ? `${partnerOf(room)?.name} 랭킹 ${room.soloRank}위` : "";
   } else {
     elements.resultTitle.textContent = room.winnerUid ? `${winner?.name || "플레이어"} 승리!` : "무승부!";
     elements.resultScore.textContent = room.players
@@ -746,14 +788,61 @@ function syncTheme() {
     if (doom) placeRobot(elements.setupRobot, "idle");
   } else if (screen === "room") {
     // 입장하는 동안에는 들어갈 방의 설정을 미리 본다.
-    const settings = parseSettings(currentRoom?.settings
-      || (mode === "duo" && waitingPartner() ? duoRoom.settings : readSavedSettings()));
-    doom = mode === "solo" ? settings.botLevel === "hard" : settings.gameType === "coop";
+    const upcoming = mode === "watch" ? { botLevel: "easy" } : mode === "duo" && waitingPartner() ? duoRoom.settings : readSavedSettings();
+    const settings = parseSettings(currentRoom?.settings || upcoming);
+    doom = settings.gameType === "coop" || (mode !== "duo" && settings.botLevel === "hard");
     if (doom && currentRoom && viewStatus(currentRoom) === "ended") {
       placeRobot(elements.resultRobot, currentRoom.loserUid === BOT_UID ? "dead" : "win");
     }
   }
   setDoom(doom, elements.effects);
+}
+
+// 구경하는 사람과 플레이하는 사람의 말을 시간순으로 모은다.
+function chatMessages() {
+  const since = Number(myPlayer(currentRoom)?.joinedAtMs) || 0;
+  return [...presenceByUid].flatMap(([uid, presence]) => (
+    presence.gameChat?.room === viewUid()
+      ? (presence.gameChat.items || []).map((item) => ({ ...item, uid, name: presence.name || "플레이어" }))
+      : []
+  )).filter((item) => item.atMs >= since).sort((a, b) => a.atMs - b.atMs);
+}
+
+function renderChat() {
+  const inRoom = screen === "room" && mode !== "duo" && Boolean(currentRoom);
+  const watchers = inRoom
+    ? [...presenceByUid].filter(([, presence]) => presence.watching === viewUid() && isFresh(presence, "lastSeen"))
+    : [];
+  const messages = inRoom ? chatMessages() : [];
+  elements.chat.hidden = !(inRoom && (mode === "watch" || watchers.length || messages.length));
+  if (elements.chat.hidden) return;
+  elements.chatWho.textContent = mode === "watch"
+    ? `${myPlayer(currentRoom)?.name}님 구경 중`
+    : watchers.length ? `${watchers.map(([, presence]) => presence.name).join(", ")}님이 구경 중` : "";
+  const key = messages.map((item) => `${item.uid}${item.atMs}`).join();
+  if (key === chatKey) return;
+  chatKey = key;
+  elements.chatList.textContent = "";
+  messages.forEach(({ uid, name, text }) => {
+    const row = document.createElement("li");
+    row.className = uid === currentUser.uid ? "mine" : "";
+    const who = document.createElement("b");
+    who.textContent = name;
+    row.append(who, String(text));
+    elements.chatList.appendChild(row);
+  });
+  elements.chatList.scrollTop = elements.chatList.scrollHeight;
+}
+
+function sendChat(event) {
+  event.preventDefault();
+  const text = elements.chatInput.value.trim();
+  if (!text || !currentRoom) return;
+  elements.chatInput.value = "";
+  const mine = presenceByUid.get(currentUser.uid)?.gameChat;
+  const items = [...(mine?.room === viewUid() ? mine.items || [] : []), { text, atMs: serverNow() }].slice(-CHAT_KEEP);
+  setDoc(doc(db, "presence", currentUser.uid), { gameChat: { room: viewUid(), items } }, { merge: true })
+    .catch((error) => showFeedback(userMessage(error), true));
 }
 
 function renderRoom() {
@@ -773,6 +862,7 @@ function renderRoom() {
   if (status === "playing") renderPlaying(currentRoom);
   else if (status === "ended") renderEnded(currentRoom);
   else renderWaiting(currentRoom);
+  renderChat();
 }
 
 function renderTitle() {
@@ -784,6 +874,9 @@ function renderTitle() {
   elements.titleNotice.textContent = notice;
   elements.titleNotice.hidden = !notice;
   elements.soloButton.hidden = !currentUser;
+  const soloing = currentUser ? soloPlayer() : null;
+  elements.watchButton.hidden = !soloing;
+  elements.watchButton.textContent = soloing ? `${soloing.name}님 구경하기` : "";
   elements.duoButton.hidden = !currentUser;
   elements.rankingButton.hidden = !currentUser;
   elements.characterButton.hidden = !currentUser;
@@ -804,6 +897,7 @@ function showScreen(next) {
     elements.shell.dataset.game = "versus";
   }
   syncTheme();
+  renderChat();
   renderTitle();
 }
 
@@ -824,6 +918,7 @@ function resetRoomState() {
   soloUnsubscribe?.();
   soloUnsubscribe = null;
   elements.wordInput.value = "";
+  elements.chatInput.value = "";
   elements.settingsDialog.close();
   showFeedback("");
 }
@@ -834,6 +929,8 @@ function goToTitle(notice = "") {
   rankingUnsubscribe = null;
   titleNoticeText = notice;
   showScreen("title");
+  // 혼자하기나 관전이 끝난 것을 바로 알린다.
+  void touchPresence();
 }
 
 // 방이 사라지는 등 화면이 스스로 첫 화면으로 돌아갈 때는 쌓아둔 방문 기록도 함께 되돌린다.
@@ -929,6 +1026,8 @@ async function touchPresence() {
       name: localStorage.getItem("chat_nickname") || currentUser.displayName || "플레이어",
       lastSeen: serverTimestamp(),
       ...(screen === "room" && mode === "duo" ? { gameSeen: serverTimestamp() } : {}),
+      soloSeen: screen === "room" && mode === "solo" ? serverTimestamp() : null,
+      watching: screen === "room" && mode === "watch" ? watchUid : null,
     }, { merge: true });
   } catch (error) {
     console.warn("presence update failed", error);
@@ -954,7 +1053,8 @@ function applyRoom(room) {
   if (screen !== "room" || entering) return;
   if (Number(room?.serverNowMs || Infinity) < minRoomStampMs) return;
   if (!myPlayer(room)) {
-    if (insideRoom) ejectToTitle("방이 닫혔어요");
+    if (mode === "watch") ejectToTitle("구경하던 게임이 끝났어요");
+    else if (insideRoom) ejectToTitle("방이 닫혔어요");
     return;
   }
 
@@ -974,7 +1074,7 @@ function applyRoom(room) {
   if (previous?.turnSequence !== room.turnSequence) nextTimeoutClaimAt = 0;
   // 결과는 결과 화면이 알려주므로 지난 안내 문구는 치운다.
   if (previous && previous.status !== room.status) showFeedback("");
-  else if (previous && room.hostUid !== currentUser.uid && formatRules(previous.settings) !== formatRules(room.settings)) {
+  else if (previous && mode === "duo" && room.hostUid !== currentUser.uid && formatRules(previous.settings) !== formatRules(room.settings)) {
     showFeedback("방장이 설정을 바꿨어요");
   }
   renderRoom();
@@ -993,9 +1093,21 @@ function listenToDuoRoom() {
   });
 }
 
+// 다른 사람의 혼자하기를 읽기만 한다. 서버에는 아무 요청도 보내지 않는다.
+function watch(uid) {
+  resetRoomState();
+  mode = "watch";
+  watchUid = uid;
+  minRoomStampMs = 0;
+  history.pushState({ kkungkungtta: true }, "");
+  showScreen("room");
+  listenToSoloRoom();
+  void touchPresence();
+}
+
 function listenToSoloRoom() {
   soloUnsubscribe?.();
-  soloUnsubscribe = onSnapshot(doc(db, "kungkungtta_rooms", `solo_${currentUser.uid}`), (snapshot) => {
+  soloUnsubscribe = onSnapshot(doc(db, "kungkungtta_rooms", `solo_${viewUid()}`), (snapshot) => {
     applyRoom(snapshot.exists() ? snapshot.data() : null);
   }, (error) => {
     console.error("solo room listener failed", error);
@@ -1043,6 +1155,7 @@ async function enterRoom({ settings, startNow = false } = {}) {
 }
 
 function leaveRoom() {
+  if (mode === "watch") { goToTitle(); return; }
   leaving = callRoom("leave").catch((error) => console.warn("leave failed", error));
   goToTitle();
 }
@@ -1081,7 +1194,7 @@ async function saveRoomSettings() {
 
 // 혼자하기와 협동전에서 봇의 차례가 오면 잠깐 생각하는 척한 뒤 서버에 봇의 단어를 요청한다.
 function scheduleBot() {
-  if (currentRoom?.status !== "playing" || currentRoom.turnUid !== BOT_UID) return;
+  if (mode === "watch" || currentRoom?.status !== "playing" || currentRoom.turnUid !== BOT_UID) return;
   const sequence = currentRoom.turnSequence;
   if (botSequence === sequence) return;
   botSequence = sequence;
@@ -1120,7 +1233,7 @@ async function submitWord(event) {
   event.preventDefault();
   if (currentRoom?.status !== "playing" || submitting) return;
   if (currentRoom.turnUid !== currentUser?.uid) {
-    if (isCoop()) say(elements.wordInput.value);
+    if (isCoop() && mode === "duo") say(elements.wordInput.value);
     else showFeedback("아직 상대방 차례예요. 미리 써두는 건 괜찮아요!", false, 1600);
     return;
   }
@@ -1165,6 +1278,7 @@ async function sendWord(word) {
 }
 
 async function claimTimeout() {
+  if (mode === "watch") return;
   if (currentRoom?.status !== "playing" || Date.now() < nextTimeoutClaimAt) return;
   if (currentRoom.turnUid === BOT_UID) return;
   const sequence = currentRoom.turnSequence;
@@ -1295,6 +1409,9 @@ elements.soundButton.addEventListener("click", () => {
 });
 document.addEventListener("pointerdown", unlockSound, { passive: true });
 document.addEventListener("keydown", unlockSound);
+elements.watchButton.addEventListener("click", () => { const player = soloPlayer(); if (player) watch(player.uid); });
+elements.chatForm.addEventListener("submit", sendChat);
+elements.chatInput.addEventListener("keydown", (event) => { if (event.isComposing && event.key === "Enter") event.preventDefault(); });
 elements.soloButton.addEventListener("click", () => openSetup("solo"));
 elements.duoButton.addEventListener("click", () => {
   if (!waitingPartner()) { openSetup("duo"); return; }
@@ -1312,7 +1429,7 @@ window.addEventListener("popstate", () => {
   if (ignoreNextPop) { ignoreNextPop = false; return; }
   if (screen === "setup" || screen === "ranking") { goToTitle(); return; }
   if (screen !== "room") return;
-  if (currentRoom?.status === "playing" && !window.confirm("게임 중에 나가면 져요. 나갈까요?")) {
+  if (mode !== "watch" && currentRoom?.status === "playing" && !window.confirm("게임 중에 나가면 져요. 나갈까요?")) {
     history.pushState({ kkungkungtta: true }, "");
     return;
   }
