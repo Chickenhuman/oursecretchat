@@ -1,0 +1,5 @@
+# 배포 빌드의 pnpm은 설치 스크립트 허용 여부가 정해지지 않으면 실패한다.
+# 두 패키지 모두 스크립트 없이 동작하므로 실행하지 않는다.
+allowBuilds:
+  "@firebase/util": false
+  protobufjs: false
