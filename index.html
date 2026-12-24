@@ -244,9 +244,16 @@
         .my-msg a { color: white; }
 
         #drawing-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 100; justify-content: center; align-items: center; }
-        .drawing-container { background: white; padding: 20px; border-radius: 15px; width: 90%; max-width: 400px; display: flex; flex-direction: column; align-items: center; }
-        #canvas-area { border: 2px dashed #ddd; border-radius: 10px; cursor: crosshair; touch-action: none; background-color: white; }
+        .drawing-container { background: white; padding: 20px; border-radius: 15px; width: 90%; max-width: 400px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; }
+        #canvas-area { box-sizing: border-box; width: 100%; max-width: 304px; aspect-ratio: 1; border: 2px dashed #ddd; border-radius: 10px; cursor: crosshair; touch-action: none; background-color: white; }
         .drawing-controls { margin-top: 15px; display: flex; gap: 10px; width: 100%; }
+        .draw-tools { display: flex; align-items: center; width: 100%; max-width: 304px; margin-bottom: 10px; }
+        #draw-colors { display: flex; flex: 6; }
+        .draw-tool { flex: 1; min-width: 0; height: 36px; padding: 0; border: none; border-radius: 8px; background: none; color: #555; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .draw-tool[aria-pressed="true"] { background: #e9ecef; }
+        .draw-tool:disabled, .draw-btn:disabled { opacity: 0.35; cursor: default; }
+        .draw-color::before { content: ""; width: 20px; height: 20px; border-radius: 50%; background: var(--swatch); }
+        #draw-size-btn::before { content: ""; width: var(--dot); height: var(--dot); border-radius: 50%; background: currentColor; }
         .draw-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
         #clear-btn { background: #eee; color: #333; }
         #send-draw-btn { background: #ff6b6b; color: white; }
@@ -740,9 +747,15 @@ html.excel-theme .command-guide-chip {
     <div id="drawing-modal">
         <div class="drawing-container">
             <span class="close-draw" onclick="toggleDrawingPad()">×</span>
-            <canvas id="canvas-area" width="300" height="300"></canvas>
+            <div class="draw-tools">
+                <div id="draw-colors"></div>
+                <button type="button" id="draw-size-btn" class="draw-tool" aria-label="굵기"></button>
+                <button type="button" id="draw-eraser-btn" class="draw-tool" aria-label="지우개"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20l-5-5L14 4l6 6-10 10H8zM8.5 9.5l6 6M10 20h11"/></svg></button>
+                <button type="button" id="draw-undo-btn" class="draw-tool" aria-label="실행 취소"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/></svg></button>
+            </div>
+            <canvas id="canvas-area"></canvas>
             <div class="drawing-controls">
-                <button id="clear-btn" class="draw-btn" onclick="clearCanvas()">지우기</button>
+                <button id="clear-btn" class="draw-btn" onclick="clearCanvas()">전체 지우기</button>
                 <button id="send-draw-btn" class="draw-btn" onclick="sendDrawing()">보내기</button>
             </div>
         </div>
@@ -956,6 +969,7 @@ html.excel-theme .command-guide-chip {
     import { parseMealCommand, resolveMealCommand, getMealCommandHelpText, getCommandGuideSections } from "./scripts/chat/menu.js";
     import { escapeHtml, escapeAttribute, encodeInlineParam, decodeInlineParam, getMessagePreviewText, linkify, getStickerCount, getStickerBackground } from "./scripts/chat/utils.js";
     import { openImageViewer } from "./scripts/chat/image-viewer.js";
+    import { createDrawingPad } from "./scripts/chat/drawing-pad.js";
     window.openImageViewer = openImageViewer;
     import { createSearchIndex, normalizeSearchText } from "./scripts/chat/search-index.js";
 
@@ -2437,6 +2451,7 @@ document.addEventListener("visibilitychange", () => {
             await addDoc(collection(db, "chats"), payload); 
             cancelReply();
             markAsRead(); scrollToBottom(); 
+            return true;
         } catch (e) {
             console.error("이미지 전송 실패:", e);
             const serverResponse = e?.customData?.serverResponse || e?.serverResponse;
@@ -2444,6 +2459,7 @@ document.addEventListener("visibilitychange", () => {
                 console.error("Storage 서버 응답:", serverResponse);
             }
             alert(getUploadErrorMessage(e));
+            return false;
         } finally { hideLoadingMessage(); document.getElementById('photo-input').value = ''; } 
     };
 
@@ -3280,20 +3296,10 @@ window.toggleSearch = () => {
         fileInput.disabled = false; fileInput.click(); setTimeout(() => { fileInput.disabled = true; }, 1000); 
     };
 
-    const canvas = document.getElementById('canvas-area');
-    const ctx = canvas.getContext('2d');
-    let isDrawing = false; let lastX = 0; let lastY = 0;
-    
-    function initCanvas() { ctx.fillStyle = "white"; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = '#333'; }
-    initCanvas();
-
-    function draw(e) { if (!isDrawing) return; e.preventDefault(); let clientX = e.clientX || e.touches[0].clientX; let clientY = e.clientY || e.touches[0].clientY; const rect = canvas.getBoundingClientRect(); const x = clientX - rect.left; const y = clientY - rect.top; ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(x, y); ctx.stroke(); lastX = x; lastY = y; }
-    canvas.addEventListener('mousedown', (e) => { isDrawing = true; lastX = e.offsetX; lastY = e.offsetY; }); canvas.addEventListener('mousemove', draw); canvas.addEventListener('mouseup', () => isDrawing = false); canvas.addEventListener('mouseout', () => isDrawing = false);
-    canvas.addEventListener('touchstart', (e) => { isDrawing = true; const rect = canvas.getBoundingClientRect(); lastX = e.touches[0].clientX - rect.left; lastY = e.touches[0].clientY - rect.top; }); canvas.addEventListener('touchmove', draw); canvas.addEventListener('touchend', () => isDrawing = false);
-    
-    window.toggleDrawingPad = () => { const m = document.getElementById('drawing-modal'); if(m.style.display !== 'flex') { m.style.display = 'flex'; } else { m.style.display = 'none'; } };
-    window.clearCanvas = () => initCanvas();
-    window.sendDrawing = () => { canvas.toBlob((blob) => { if(blob) { uploadImage(blob, true); toggleDrawingPad(); initCanvas(); } }, 'image/png'); };
+    const drawingPad = createDrawingPad({ upload: (blob) => uploadImage(blob, true) });
+    window.toggleDrawingPad = drawingPad.toggle;
+    window.clearCanvas = drawingPad.clear;
+    window.sendDrawing = drawingPad.send;
 
     // 📋 [기존] 이미지 붙여넣기 기능 유지
     window.addEventListener('paste', async (e) => {
