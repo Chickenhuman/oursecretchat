@@ -58,6 +58,10 @@
       <form id="setup-form" class="setup-screen" hidden>
         <h2 id="setup-title"></h2>
         <div id="setup-robot" class="robot-slot"></div>
+        <div id="bot-picker" class="bot-picker" role="group" aria-label="난이도">
+          <button type="button" data-level="easy" aria-pressed="false">초보봇</button>
+          <button type="button" data-level="hard" aria-pressed="false">초인공지능</button>
+        </div>
         <div id="settings-fields">
           <label id="bot-field" class="field"><span>상대</span><select id="bot-level"><option value="hard" selected>초인공지능</option><option value="easy">초보봇</option></select></label>
           <label class="field"><span>글자 수</span><select id="word-length"><option value="2">2글자</option><option value="3" selected>3글자</option><option value="4">4글자</option><option value="0">자유</option></select></label>

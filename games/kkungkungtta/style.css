@@ -48,6 +48,12 @@ body {
 .setup-screen #settings-fields { padding: 16px 16px 4px; border: 3px solid var(--edge); border-radius: 12px; background: var(--paper); }
 .setup-screen .primary-button { width: 100%; height: 62px; margin-top: auto; font-size: 30px; }
 
+.bot-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bot-picker button { height: 54px; border: 3px solid var(--edge); border-radius: 12px; background: var(--paper); font-size: 25px; cursor: pointer; }
+.bot-picker button[aria-pressed="true"] { background: var(--button); color: #fff; }
+.picking .bot-picker { margin-block: auto; grid-template-columns: 1fr; gap: 18px; }
+.picking .bot-picker button { height: 104px; font-size: 42px; }
+
 .title-actions > :is(#solo-button, #duo-button) + #ranking-button { height: 50px; font-size: 24px; }
 .ranking-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
 .ranking-screen h2 { width: fit-content; margin: 6px auto 0; padding: 0 10px; background: var(--mask); font-size: 38px; line-height: 1.1; }
@@ -301,6 +307,7 @@ main > * { flex: none; }
 
 [data-theme="doom"] .setup-screen { gap: 0; }
 [data-theme="doom"] .setup-screen .primary-button { margin-top: 16px; }
+[data-theme="doom"] .bot-picker { position: relative; margin-bottom: 14px; }
 [data-theme="doom"] .setup-screen .robot { margin: 2px 0 -14px; }
 .versus { text-align: center; }
 [data-theme="doom"] .players { padding-inline: 0; gap: 14px; }

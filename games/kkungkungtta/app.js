@@ -54,6 +54,7 @@ const elements = {
   rankingScreen: document.getElementById("ranking-screen"),
   rankingList: document.getElementById("ranking-list"),
   resultScore: document.getElementById("result-score"),
+  botPicker: document.getElementById("bot-picker"),
   setupRobot: document.getElementById("setup-robot"),
   gameRobot: document.getElementById("game-robot"),
   resultRobot: document.getElementById("result-robot"),
@@ -117,6 +118,8 @@ let insideRoom = false;
 // 입장 응답보다 오래된 방 상태는 무시한다.
 let minRoomStampMs = 0;
 let soloUnsubscribe = null;
+// 혼자하기 설정에서 고른 난이도. 고르기 전에는 비어 있다.
+let pickedBot = "";
 let botTimer = null;
 let botSequence = null;
 let titleNoticeText = "";
@@ -500,7 +503,7 @@ function renderEnded(room) {
 // 초인공지능을 상대하는 동안만 폐허 테마를 켜고, 화면마다 알맞은 자리에 얼굴을 둔다.
 function syncTheme() {
   const inSetup = screen === "setup";
-  const level = inSetup ? elements.botLevel.value : parseSettings(currentRoom?.settings || readSavedSettings()).botLevel;
+  const level = inSetup ? pickedBot : parseSettings(currentRoom?.settings || readSavedSettings()).botLevel;
   const doom = mode === "solo" && (inSetup || screen === "room") && level === "hard";
   if (doom) {
     const status = currentRoom?.status;
@@ -588,10 +591,27 @@ function ejectToTitle(notice) {
   }
 }
 
+// 난이도를 고르기 전에는 나머지 설정을 숨긴다.
+function pickBot(level) {
+  pickedBot = level;
+  if (level) elements.botLevel.value = level;
+  const waiting = mode === "solo" && !level;
+  elements.botPicker.hidden = mode !== "solo";
+  elements.botPicker.querySelectorAll("button").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.level === level));
+  });
+  elements.setupForm.classList.toggle("picking", waiting);
+  elements.settingsFields.hidden = waiting;
+  elements.setupSubmit.hidden = waiting;
+  elements.botField.hidden = true;
+  syncTheme();
+}
+
 function openSetup(nextMode) {
   mode = nextMode;
   elements.setupForm.insertBefore(elements.settingsFields, elements.setupSubmit);
   fillSettingsForm(readSavedSettings());
+  pickBot("");
   elements.setupTitle.textContent = mode === "solo" ? "혼자하기" : "방 만들기";
   elements.setupSubmit.textContent = mode === "solo" ? "게임 시작" : "방 만들기";
   history.pushState({ kkungkungtta: true }, "");
@@ -914,12 +934,15 @@ elements.primaryAction.addEventListener("click", () => { void setReady(!myReady)
 elements.forfeitButton.addEventListener("click", forfeitRound);
 elements.settingsOpen.addEventListener("click", () => {
   elements.settingsSlot.appendChild(elements.settingsFields);
+  elements.settingsFields.hidden = false;
   fillSettingsForm(currentRoom?.settings);
   elements.settingsDialog.showModal();
 });
 elements.settingsClose.addEventListener("click", () => elements.settingsDialog.close());
 elements.speedUpEnabled.addEventListener("change", () => { elements.speedUpFields.hidden = !elements.speedUpEnabled.checked; });
-elements.botLevel.addEventListener("change", () => { if (screen === "setup") syncTheme(); });
+elements.botPicker.querySelectorAll("button").forEach((button) => {
+  button.addEventListener("click", () => pickBot(button.dataset.level));
+});
 elements.settingsForm.addEventListener("submit", (event) => {
   event.preventDefault();
   void saveRoomSettings();

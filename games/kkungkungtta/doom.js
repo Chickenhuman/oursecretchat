@@ -88,8 +88,8 @@ export function setDoom(on, layer) {
   burning?.();
   burning = null;
   if (!on || reducedMotion.matches) { paint(on); return; }
-  // 밝은 화면을 잠깐 보여준 뒤에 태운다.
-  const wait = setTimeout(() => { burning = burn(layer); }, 280);
+  // 버튼이 눌린 모습을 잠깐 보여준 뒤에 태운다.
+  const wait = setTimeout(() => { burning = burn(layer); }, 120);
   burning = () => clearTimeout(wait);
 }
 
