@@ -64,6 +64,16 @@ function isValidDateParts(year, month, day) {
     return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
 }
 
+// 연도 없이 입력한 날짜는 오늘과 가장 가까운 해로 본다 (12월에 1/1을 찾으면 내년).
+function resolveNearestDateKey(month, day, now) {
+    const candidates = [-1, 0, 1]
+        .map((offset) => now.getFullYear() + offset)
+        .filter((year) => isValidDateParts(year, month, day))
+        .map((year) => new Date(year, month - 1, day))
+        .sort((a, b) => Math.abs(a - now) - Math.abs(b - now));
+    return candidates.length ? toDateKey(candidates[0]) : null;
+}
+
 function parseDateToken(token, now = new Date()) {
     const normalized = String(token || "").trim();
     if (!normalized) return null;
@@ -93,24 +103,13 @@ function parseDateToken(token, now = new Date()) {
     match = normalized.match(/^(\d{1,2})[./-](\d{1,2})$/);
     if (match) {
         const [, monthRaw, dayRaw] = match;
-        const year = now.getFullYear();
-        const month = Number(monthRaw);
-        const day = Number(dayRaw);
-        if (isValidDateParts(year, month, day)) {
-            return `${year}-${padNumber(month)}-${padNumber(day)}`;
-        }
-        return null;
+        return resolveNearestDateKey(Number(monthRaw), Number(dayRaw), now);
     }
 
     match = normalized.match(/^(\d{1,2})월(\d{1,2})일$/);
     if (match) {
         const [, monthRaw, dayRaw] = match;
-        const year = now.getFullYear();
-        const month = Number(monthRaw);
-        const day = Number(dayRaw);
-        if (isValidDateParts(year, month, day)) {
-            return `${year}-${padNumber(month)}-${padNumber(day)}`;
-        }
+        return resolveNearestDateKey(Number(monthRaw), Number(dayRaw), now);
     }
 
     return null;

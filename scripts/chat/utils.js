@@ -13,7 +13,8 @@ export function escapeAttribute(value = "") {
 }
 
 export function encodeInlineParam(value = "") {
-    return encodeURIComponent(String(value));
+    // encodeURIComponent는 작은따옴표를 그대로 두므로 onclick="fn('...')" 안에서 문자열이 끊긴다.
+    return encodeURIComponent(String(value)).replace(/'/g, "%27");
 }
 
 export function decodeInlineParam(value = "") {

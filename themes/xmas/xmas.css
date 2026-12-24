@@ -1,0 +1,131 @@
+/* 크리스마스 테마: A 빨간 니트(xmas-knit), B 눈 오는 밤(xmas-night) */
+#xmas-decor, #snow-menu-item { display: none; }
+
+html.xmas-theme {
+    --accent: #b4232f; --accent-dark: #951b26; --accent-soft: #fdf1f2; --accent-line: #e3b4b8;
+    --pine: #1f5f47; --bar: #fff; --bar-line: #cfded8; --field: #f5faf8; --field-ink: #2b2523; --hint: #5c6b65;
+    --header: #b4232f url("knit.svg"); --sky: linear-gradient(#f5faf8, #e4f0eb);
+    --scene: url("scene-knit.svg"); --lights: url("lights-knit.svg"); --snow: url("snow-knit.svg"); --drift: url("drift-knit.svg");
+    --tool: #1f5f47; --send: #1f5f47; --date: #1f5f47; --loading: #5c6b65;
+}
+html.xmas-night {
+    --accent: #bd2a36; --accent-dark: #9c1f2a;
+    --bar: #0d2b25; --bar-line: #3b6a5d; --field: #1a463b; --field-ink: #fff; --hint: #c3dad1;
+    --header: #0d2b25 url("stars.svg") left top no-repeat; --sky: linear-gradient(#143c33, #2b6655);
+    --scene: url("scene-night.svg"); --lights: url("lights-night.svg"); --snow: url("snow-night.svg"); --drift: url("drift-night.svg");
+    --tool: #d9ebe4; --send: #bd2a36; --date: #0d2b25; --loading: #d9ebe4;
+}
+
+/* 채팅 화면 */
+html.xmas-theme #chat-screen { position: relative; isolation: isolate; }
+html.xmas-theme #xmas-decor { display: block; position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--sky); pointer-events: none; }
+html.xmas-theme #xmas-decor::before {
+    content: ""; position: absolute; left: 0; right: 0; bottom: calc(50px + env(safe-area-inset-bottom)); aspect-ratio: 390 / 368;
+    background: var(--scene) center bottom / 100% auto no-repeat;
+}
+html.xmas-night #xmas-decor::after {
+    content: ""; position: absolute; right: 38px; top: 165px; width: 68px; height: 68px; border-radius: 50%; background: #ffe9b0;
+}
+html.xmas-theme .xmas-snow { position: absolute; inset: -600px 0 0; background: var(--snow) center top / 390px 600px; opacity: 0.75; animation: xmas-snowfall 22s linear infinite; }
+html.xmas-no-snow .xmas-snow { display: none; }
+@keyframes xmas-snowfall { from { transform: translateY(0); } to { transform: translateY(600px); } }
+@media (prefers-reduced-motion: reduce) { html.xmas-theme .xmas-snow { animation: none; } }
+
+html.xmas-theme #chat-header { background: var(--header); box-shadow: none; }
+html.xmas-theme #chat-title { font-family: Jua, 'Apple SD Gothic Neo', sans-serif; font-weight: 400; font-size: 21px; }
+html.xmas-theme #status-area { opacity: 1; }
+html.xmas-theme .header-icons { gap: 2px; }
+html.xmas-theme #messages { background: var(--lights) center top / 390px 52px repeat-x !important; }
+html.xmas-theme #top-loading { color: var(--loading); }
+html.xmas-theme .date-divider span { background: var(--date); font-size: 12px; }
+
+html.xmas-theme .my-msg { background-color: var(--accent); }
+html.xmas-theme .my-msg::before {
+    content: ""; position: absolute; right: 8px; top: -7px; width: min(74px, calc(100% - 16px)); height: 17px;
+    background: url("snowcap.svg") center / 100% 100% no-repeat; pointer-events: none;
+}
+html.xmas-theme .other-msg { border-color: #d5e3dd; }
+html.xmas-theme .msg-info .time { opacity: 0.85; }
+
+html.xmas-theme #input-area { background: var(--bar); border-top: 0; gap: 2px; }
+html.xmas-theme #input-area::before { content: ""; position: absolute; left: 0; right: 0; top: -15px; height: 16px; background: var(--drift) center / 100% 100% no-repeat; pointer-events: none; }
+html.xmas-theme #reply-preview-bar[style*="flex"] ~ #input-area::before { display: none; }
+html.xmas-theme #new-message-btn[style*="block"] ~ #input-area::before { display: none; }
+html.xmas-theme #new-message-btn { background: var(--send); }
+html.xmas-theme #msg-input { margin: 0 6px; min-width: 0; background: var(--field); border-color: var(--bar-line); color: var(--field-ink); }
+html.xmas-theme #msg-input::placeholder { color: var(--hint); opacity: 1; }
+html.xmas-theme #send-btn { width: 46px; height: 44px; flex: none; padding: 0; background: var(--send); }
+
+/* 이모지 버튼을 선 아이콘으로 교체 */
+html.xmas-theme [data-xmas-icon] { font-size: 0; display: flex; align-items: center; justify-content: center; }
+html.xmas-theme .icon-btn[data-xmas-icon] { width: 36px; height: 40px; margin: 0 !important; }
+html.xmas-theme .tool-btn[data-xmas-icon] { width: 34px; height: 44px; padding: 0; flex: none; color: var(--tool); }
+html.xmas-theme [data-xmas-icon]::before {
+    content: ""; width: 23px; height: 23px; background: currentColor;
+    -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
+}
+html.xmas-theme [data-xmas-icon="cal"]::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'%3E%3C/rect%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'%3E%3C/path%3E%3C/svg%3E"); }
+html.xmas-theme [data-xmas-icon="game"]::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='20' height='11' rx='5.5'%3E%3C/rect%3E%3Cpath d='M7 10.5v4M5 12.500h4M15.500 11.500h.01M18 14h.01'%3E%3C/path%3E%3C/svg%3E"); }
+html.xmas-theme [data-xmas-icon="find"]::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'%3E%3C/circle%3E%3Cpath d='M16.500 16.500L21 21'%3E%3C/path%3E%3C/svg%3E"); }
+html.xmas-theme [data-xmas-icon="set"]::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h1M11 17h9'%3E%3C/path%3E%3Ccircle cx='16' cy='7' r='3'%3E%3C/circle%3E%3Ccircle cx='8' cy='17' r='3'%3E%3C/circle%3E%3C/svg%3E"); }
+html.xmas-theme [data-xmas-icon="smile"]::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'%3E%3C/circle%3E%3Cpath d='M8 14c1 2 2.500 2.500 4 2.500s3-.5 4-2.500M9 9.500h.01M15 9.500h.01'%3E%3C/path%3E%3C/svg%3E"); }
+html.xmas-theme [data-xmas-icon="bear"]::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6.500' r='2.500'%3E%3C/circle%3E%3Ccircle cx='18' cy='6.500' r='2.500'%3E%3C/circle%3E%3Ccircle cx='12' cy='13' r='8'%3E%3C/circle%3E%3Cpath d='M9 12h.01M15 12h.01M10.500 16h3'%3E%3C/path%3E%3C/svg%3E"); }
+html.xmas-theme [data-xmas-icon="brush"]::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 4L10 14M7 14c-3 0-2 4-5 5 3 2 8 1 8-2 0-2-1.500-3-3-3z'%3E%3C/path%3E%3C/svg%3E"); }
+html.xmas-theme [data-xmas-icon="clip"]::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11l-8.500 8.500a5 5 0 0 1-7-7L13 4a3.500 3.500 0 0 1 5 5l-8.500 8.500a1.800 1.800 0 0 1-2.500-2.500L14 8'%3E%3C/path%3E%3C/svg%3E"); }
+html.xmas-theme [data-xmas-icon="send"]::before { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12L20 4l-5 16-3.500-6.500z'%3E%3C/path%3E%3C/svg%3E"); }
+
+/* 포인트 색 */
+html.xmas-theme .btn-primary, html.xmas-theme #send-draw-btn { background: var(--accent); }
+html.xmas-theme .btn-primary:hover, html.xmas-theme #send-draw-btn:hover { background: var(--accent-dark); }
+html.xmas-theme #login-title, html.xmas-theme #update-title { color: var(--accent) !important; }
+html.xmas-theme .search-result-sender, html.xmas-theme .reply-to-name, html.xmas-theme .view-all-btn, html.xmas-theme .other-msg .file-link { color: var(--accent); }
+html.xmas-theme #search-container { background: var(--accent-soft); border-bottom-color: var(--accent-line); }
+html.xmas-theme #search-input { border-color: var(--accent); }
+html.xmas-theme #reply-preview-bar { border-left-color: var(--accent); }
+html.xmas-theme .tab-btn.active-tab { color: var(--accent); border-bottom-color: var(--accent); }
+html.xmas-theme input:checked + .slider { background-color: var(--pine); }
+html.xmas-theme .theme-btn { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+html.xmas-theme .danger-btn { color: var(--accent); border-color: var(--accent-line); }
+
+/* 설정 */
+html.xmas-theme #settings-screen, html.xmas-theme #command-guide-screen { background: #f5faf8; }
+html.xmas-theme .settings-header { background: var(--header); color: #fff; border-bottom: 0; }
+html.xmas-theme .settings-header h2 { font-family: Jua, 'Apple SD Gothic Neo', sans-serif; font-weight: 400; }
+html.xmas-theme .settings-header .back-btn { color: #fff; }
+html.xmas-theme #bg-menu-item { display: none; }
+html.xmas-theme #snow-menu-item { display: flex; }
+
+.menu-item.theme-item { flex-direction: column; align-items: stretch; gap: 10px; }
+.theme-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.theme-option { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 6px 10px; border: 1px solid #ddd; border-radius: 12px; background: #fff; color: #333; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.theme-option[aria-pressed="true"] { border-color: #333; box-shadow: inset 0 0 0 1px #333; font-weight: 700; }
+.theme-swatch { width: 26px; height: 26px; border-radius: 8px; flex: none; }
+.theme-swatch.default { background: #ff6b6b; }
+.theme-swatch.excel { background: #107c41; }
+.theme-swatch.xmas-knit { background: #b4232f url("knit.svg"); }
+.theme-swatch.xmas-night { background: radial-gradient(circle at 68% 32%, #ffe9b0 0 5px, transparent 5.5px), linear-gradient(#143c33 65%, #dfece7 65%); }
+.theme-help { font-size: 12px; line-height: 1.5; color: #666; }
+.theme-help:empty { display: none; }
+
+/* 테마 선택 팝업 */
+#xmas-modal { display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.6); justify-content: center; align-items: center; }
+#xmas-modal .update-content { box-sizing: border-box; width: 90%; max-width: 360px; max-height: 92%; overflow-y: auto; padding: 22px 20px 12px; }
+#xmas-modal h3 { margin: 0 0 6px; font-size: 19px; color: #b4232f; }
+#xmas-modal p { margin: 0 0 16px; font-size: 14px; line-height: 1.55; color: #555; word-break: keep-all; }
+.xmas-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; padding: 0; border: 0; }
+.xmas-choice { position: relative; display: block; cursor: pointer; text-align: center; font-size: 14px; color: #333; }
+.xmas-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; }
+.xmas-preview { display: block; position: relative; height: 178px; margin-bottom: 8px; border-radius: 14px; overflow: hidden; outline: 2px solid #ddd; outline-offset: 2px; }
+.xmas-choice input:checked + .xmas-preview { outline: 3px solid #b4232f; }
+.xmas-choice input:focus-visible + .xmas-preview { box-shadow: 0 0 0 7px rgba(180,35,47,0.3); }
+.xmas-choice input:checked ~ .xmas-name { font-weight: 700; color: #b4232f; }
+.xmas-preview.knit { background: url("knit.svg") 0 0 / 13px 11px repeat, #b4232f; }
+.xmas-preview.night { background: #0d2b25; }
+.xmas-preview::before { content: ""; position: absolute; inset: 30px 0 0; }
+.xmas-preview.knit::before { background: url("lights-knit.svg") center top / 156px auto repeat-x, url("scene-knit.svg") center bottom / 100% auto no-repeat, linear-gradient(#f5faf8, #e4f0eb); }
+.xmas-preview.night::before { background: url("lights-night.svg") center top / 156px auto repeat-x, url("scene-night.svg") center bottom / 100% auto no-repeat, linear-gradient(#143c33, #2b6655); }
+.xmas-bubble { position: absolute; height: 20px; border-radius: 9px; }
+.xmas-bubble.other { left: 10px; top: 62px; width: 50%; background: #fff; box-shadow: 0 0 0 1px #d5e3dd; }
+.xmas-bubble.mine { right: 10px; top: 92px; width: 42%; background: #b4232f; }
+.xmas-later { display: block; width: 100%; min-height: 44px; margin-top: 4px; border: 0; background: none; color: #666; font: inherit; font-size: 14px; cursor: pointer; }
+#xmas-modal .btn-primary { background: #b4232f; }

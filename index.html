@@ -15,12 +15,12 @@
     <script src="https://accounts.google.com/gsi/client" async defer></script>
 
     <title>잰갱이톡</title>
+    <script src="scripts/chat/theme.js"></script>
     <script>
         (function () {
-            if (localStorage.getItem('chat_theme') === 'excel') {
-                document.documentElement.classList.add('excel-theme');
-                document.title = '2026_업무정리.xlsx';
-            }
+            const theme = ChatTheme.current();
+            ChatTheme.paint(theme);
+            if (theme === 'excel') document.title = '2026_업무정리.xlsx';
         })();
     </script>
     <style>
@@ -75,6 +75,8 @@
         .date-divider { text-align: center; margin: 15px 0; }
         .date-divider span { background: rgba(0,0,0,0.1); color: white; padding: 4px 12px; border-radius: 10px; font-size: 11px; }
         #top-loading { text-align: center; padding: 10px; font-size: 12px; color: #888; display: none; }
+        .message.pending { opacity: 0.55; }
+        #new-message-btn { display: none; flex-shrink: 0; border: none; padding: 8px; background: #333; color: white; font-size: 13px; font-family: inherit; cursor: pointer; }
 
         /* 답장 미리보기 바 */
         #reply-preview-bar { 
@@ -448,6 +450,7 @@
     box-shadow: 0 5px 15px rgba(0,0,0,0.2);
     animation: popIn 0.3s ease-out;
 }
+#update-note-list { max-height: 55vh; overflow-y: auto; }
 @keyframes popIn {
     0% { transform: scale(0.8); opacity: 0; }
     100% { transform: scale(1); opacity: 1; }
@@ -727,6 +730,7 @@ html.excel-theme .command-guide-chip {
 }
 
     </style>
+    <link rel="stylesheet" href="themes/xmas/xmas.css">
 </head>
 <body>
 
@@ -743,6 +747,26 @@ html.excel-theme .command-guide-chip {
             </div>
         </div>
     </div>
+	<div id="xmas-modal" role="dialog" aria-modal="true" aria-labelledby="xmas-modal-title">
+	    <div class="update-content">
+	        <h3 id="xmas-modal-title">🎄 크리스마스 테마가 왔어요</h3>
+	        <p>마음에 드는 테마를 골라보세요. 12월 31일이 지나면 원래 테마로 돌아가고, 설정에서 언제든 바꿀 수 있어요.</p>
+	        <fieldset class="xmas-choices" aria-label="크리스마스 테마">
+	            <label class="xmas-choice">
+	                <input type="radio" name="xmas-choice" value="xmas-knit" checked>
+	                <span class="xmas-preview knit"><span class="xmas-bubble other"></span><span class="xmas-bubble mine"></span></span>
+	                <span class="xmas-name">빨간 니트</span>
+	            </label>
+	            <label class="xmas-choice">
+	                <input type="radio" name="xmas-choice" value="xmas-night">
+	                <span class="xmas-preview night"><span class="xmas-bubble other"></span><span class="xmas-bubble mine"></span></span>
+	                <span class="xmas-name">눈 오는 밤</span>
+	            </label>
+	        </fieldset>
+	        <button class="btn-primary" onclick="applyXmasChoice()">크리스마스 테마 선택하기</button>
+	        <button class="xmas-later" onclick="closeXmasPopup()">지금 테마 그대로 쓸게요</button>
+	    </div>
+	</div>
 	<div id="update-modal" style="display: none;">
 	    <div class="update-content">
 	        <h3 id="update-title" style="margin-top:0; color:#ff6b6b;">🚀 업데이트 알림</h3>
@@ -772,16 +796,17 @@ html.excel-theme .command-guide-chip {
     </div>
 
     <div id="chat-screen" class="screen" style="padding:0;">
+        <div id="xmas-decor" aria-hidden="true"><div class="xmas-snow"></div></div>
 <div id="chat-header">
             <div class="header-left">
                 <div id="chat-title">잰갱이톡</div>
                 <div id="status-area">접속 확인 중...</div>
             </div>
             <div class="header-icons">
-                <button class="icon-btn" onclick="location.href='calendar.html'" style="margin-right:5px;">📅</button>
-                <button class="icon-btn" onclick="location.href='games/index.html'" aria-label="게임 열기">🎮</button>
-                <button class="icon-btn" onclick="toggleSearch()">🔍</button>
-                <button class="icon-btn" onclick="openSettings()">⚙️</button>
+                <button data-xmas-icon="cal" class="icon-btn" onclick="location.href='calendar.html'" style="margin-right:5px;">📅</button>
+                <button data-xmas-icon="game" class="icon-btn" onclick="location.href='games/index.html'" aria-label="게임 열기">🎮</button>
+                <button data-xmas-icon="find" class="icon-btn" onclick="toggleSearch()">🔍</button>
+                <button data-xmas-icon="set" class="icon-btn" onclick="openSettings()">⚙️</button>
             </div>
         </div>
         
@@ -795,6 +820,7 @@ html.excel-theme .command-guide-chip {
             <div id="top-loading">불러오는 중... ⏳</div>
         </div>
         
+<button id="new-message-btn" type="button" onclick="scrollToBottom()">새 메시지 보기 ↓</button>
 <div id="emoji-picker"></div>
 <div id="sticker-picker">
     <div id="sticker-content"></div>
@@ -812,12 +838,12 @@ html.excel-theme .command-guide-chip {
         </div>
 
 <div id="input-area">
-    <button class="tool-btn" onclick="toggleEmoji()">😊</button>
-    <button class="tool-btn" onclick="toggleSticker()">🐻</button> <button class="tool-btn" onclick="toggleDrawingPad()">🖌️</button>
-    <button class="tool-btn" onclick="triggerFileUpload()">📎</button>
+    <button data-xmas-icon="smile" class="tool-btn" onclick="toggleEmoji()">😊</button>
+    <button data-xmas-icon="bear" class="tool-btn" onclick="toggleSticker()">🐻</button> <button data-xmas-icon="brush" class="tool-btn" onclick="toggleDrawingPad()">🖌️</button>
+    <button data-xmas-icon="clip" class="tool-btn" onclick="triggerFileUpload()">📎</button>
     
   <textarea id="msg-input" placeholder="메시지..." rows="1"></textarea>
-    <button id="send-btn" onclick="sendMessage()">➤</button>
+    <button data-xmas-icon="send" id="send-btn" onclick="sendMessage()">➤</button>
 </div>
         <input type="file" id="photo-input" accept="image/*,.pdf,.hwp,.docx,.xlsx,application/pdf,application/x-hwp,application/haansofthwp,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="uploadSelectedFile(this.files[0])" disabled>
     </div>
@@ -850,7 +876,7 @@ html.excel-theme .command-guide-chip {
                 <span class="menu-label">👁️ 알림 내용 미리보기</span>
                 <label class="switch"><input type="checkbox" id="noti-preview" onchange="saveSettings()"><span class="slider"></span></label>
             </div>
-            <div class="menu-item"><span class="menu-label">🎨 배경색 변경</span>
+            <div id="bg-menu-item" class="menu-item"><span class="menu-label">🎨 배경색 변경</span>
                 <div class="color-options">
                     <div class="color-circle" style="background:#fafafa;" onclick="changeBg('#fafafa')"></div>
                     <div class="color-circle" style="background:#fff0f0;" onclick="changeBg('#fff0f0')"></div>
@@ -858,9 +884,19 @@ html.excel-theme .command-guide-chip {
                     <div class="color-circle" style="background:#f3e5f5;" onclick="changeBg('#f3e5f5')"></div>
                 </div>
             </div>
-            <div class="menu-item">
-                <span id="theme-menu-label" class="menu-label">📊 기본/엑셀 테마</span>
-                <button id="theme-toggle-btn" class="theme-btn" onclick="toggleThemeMode()">엑셀 테마로</button>
+            <div class="menu-item theme-item">
+                <span class="menu-label">🖼️ 테마 선택</span>
+                <div class="theme-options" role="group" aria-label="테마 선택">
+                    <button class="theme-option" data-theme-option="default" onclick="chooseTheme('default')"><span class="theme-swatch default"></span>기본</button>
+                    <button class="theme-option" data-theme-option="excel" onclick="chooseTheme('excel')"><span class="theme-swatch excel"></span>엑셀</button>
+                    <button class="theme-option" data-theme-option="xmas-knit" onclick="chooseTheme('xmas-knit')"><span class="theme-swatch xmas-knit"></span>빨간 니트</button>
+                    <button class="theme-option" data-theme-option="xmas-night" onclick="chooseTheme('xmas-night')"><span class="theme-swatch xmas-night"></span>눈 오는 밤</button>
+                </div>
+                <span id="theme-help" class="theme-help"></span>
+            </div>
+            <div id="snow-menu-item" class="menu-item">
+                <span class="menu-label">❄️ 눈 내리는 효과</span>
+                <label class="switch"><input type="checkbox" id="xmas-snow-enable" onchange="setXmasSnow(this.checked)"><span class="slider"></span></label>
             </div>
             <div class="menu-item">
                 <span class="menu-label">⌨️ 입력 가능한 명령어</span>
@@ -910,7 +946,7 @@ html.excel-theme .command-guide-chip {
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getFirestore, collection, addDoc, doc, setDoc, query, orderBy, onSnapshot, serverTimestamp, limitToLast, getDocs, startAfter, limit, where, deleteDoc, writeBatch, updateDoc, arrayUnion, getDoc } 
+    import { getFirestore, collection, addDoc, doc, setDoc, query, orderBy, onSnapshot, serverTimestamp, limitToLast, getDocs, startAfter, limit, where, writeBatch, runTransaction, getDoc }
     from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
     import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } 
     from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
@@ -972,8 +1008,10 @@ function initStickerSystem() {
     // 탭 버튼 만들기
     tabContainer.innerHTML = "";
     STICKER_PACKS.forEach((pack, index) => {
+        if (pack.hidden) return;
         const btn = document.createElement('button');
         btn.className = 'tab-btn';
+        btn.dataset.packIndex = index;
         btn.innerText = pack.icon; // 아이콘 표시
         btn.onclick = () => switchTab(index);
         tabContainer.appendChild(btn);
@@ -989,8 +1027,8 @@ function switchTab(index) {
     const content = document.getElementById('sticker-content');
     
     // 탭 스타일 활성화
-    document.querySelectorAll('.tab-btn').forEach((b, i) => {
-        if(i === index) b.classList.add('active-tab');
+    document.querySelectorAll('.tab-btn').forEach((b) => {
+        if(Number(b.dataset.packIndex) === index) b.classList.add('active-tab');
         else b.classList.remove('active-tab');
     });
 
@@ -1034,10 +1072,9 @@ window.sendSticker = async function(stickerIdx, packIdx) {
         };
         if(currentReplyTarget) { payload.replyTo = currentReplyTarget; }
         
-        await addDoc(collection(db, "chats"), payload);
-        
         document.getElementById('sticker-picker').style.display = 'none';
         cancelReply();
+        queueChatMessage(payload).catch((error) => { console.error(error); alert("이모티콘 전송 실패"); });
         markAsRead();
         scrollToBottom();
     } catch (e) { console.error(e); alert("전송 실패"); }
@@ -1071,7 +1108,7 @@ window.toggleSticker = () => {
     let googleIdentityReadyPromise = null;
     let googleIdentityInitialized = false;
     let savedBg = localStorage.getItem('chat_bg') || '#fafafa';
-    let currentTheme = localStorage.getItem('chat_theme') === 'excel' ? 'excel' : 'default';
+    let currentTheme = ChatTheme.current();
 
     // 2. 이모티콘 및 기능 관련
     // Reuse the existing shared settings doc so the room name syncs without additional rule changes.
@@ -1108,6 +1145,11 @@ window.toggleSticker = () => {
 	    let deleteVotesUnsub = null;
 	    let presenceHeartbeatTimer = null;
 	    let isPerformingDeletion = false;
+	    let deletionAutoStarted = false;
+	    let lastServerMsgId = null; // 마지막으로 받은 서버 메시지. 다음 묶음에 없으면 중간이 비었다는 뜻
+	    let messagesGeneration = 0; // 대화를 새로 그릴 때마다 증가
+	    let hasUnseenMessages = false;
+	    let pendingMessageCount = 0;
     const storageUrlCache = new Map();
     const storageUrlPending = new Map();
     const galleryImageOrder = [];
@@ -1153,7 +1195,6 @@ window.toggleSticker = () => {
                 settingsTitle: "설정 & 추억함",
                 galleryTitle: "📂 최근 사진 (3장)",
                 galleryViewAll: "전체 모아보기 >",
-                themeToggle: "엑셀 테마로",
                 onlineSuffix: "접속 중",
                 offlineStatus: "상대방 기다리는 중...",
                 hiddenNotificationTitle: "💌 새 메시지",
@@ -1175,7 +1216,6 @@ window.toggleSticker = () => {
                 settingsTitle: "문서 옵션 & 자료함",
                 galleryTitle: "📂 최근 첨부 자료 (3개)",
                 galleryViewAll: "전체 자료 보기 >",
-                themeToggle: "기본 테마로",
                 onlineSuffix: "공동 편집 중",
                 offlineStatus: "검토자 대기 중...",
                 hiddenNotificationTitle: "문서 업데이트",
@@ -1226,8 +1266,7 @@ window.toggleSticker = () => {
         }
 
         function applyTheme(theme) {
-            currentTheme = theme === 'excel' ? 'excel' : 'default';
-            localStorage.setItem('chat_theme', currentTheme);
+            currentTheme = theme;
 
             const labels = getThemeLabelSet();
             const isExcelTheme = currentTheme === 'excel';
@@ -1236,9 +1275,8 @@ window.toggleSticker = () => {
             const nameInput = document.getElementById('name-input');
             const msgInput = document.getElementById('msg-input');
             const searchInput = document.getElementById('search-input');
-            const themeToggleBtn = document.getElementById('theme-toggle-btn');
 
-            document.documentElement.classList.toggle('excel-theme', isExcelTheme);
+            ChatTheme.paint(currentTheme);
 
             baseDocumentTitle = labels.documentTitle;
             document.title = baseDocumentTitle;
@@ -1260,10 +1298,10 @@ window.toggleSticker = () => {
             if (msgInput) msgInput.setAttribute('placeholder', isExcelTheme ? '메모 입력...' : '메시지...');
             if (searchInput) searchInput.setAttribute('placeholder', isExcelTheme ? '시트 내용 검색...' : '대화 내용 검색...');
 
-            if (themeToggleBtn) {
-                themeToggleBtn.innerText = labels.themeToggle;
-                themeToggleBtn.classList.toggle('active', isExcelTheme);
-            }
+            document.querySelectorAll('[data-theme-option]').forEach((button) => {
+                button.setAttribute('aria-pressed', String(button.dataset.themeOption === currentTheme));
+            });
+            setElementText('theme-help', ChatTheme.msUntilExpiry() !== null ? '12월 31일이 지나면 원래 쓰던 테마로 돌아가요.' : '');
 
             applyRoomName(currentRoomName, false);
             updatePresenceStatus();
@@ -1271,11 +1309,31 @@ window.toggleSticker = () => {
             void renderGoogleSignInButton();
         }
 
-        window.toggleThemeMode = () => {
-            applyTheme(currentTheme === 'excel' ? 'default' : 'excel');
+        // 앱을 켜 둔 채로 기한이 지나도 원래 테마로 돌아가게 한다.
+        let themeExpiryTimer = null;
+        function watchThemeExpiry() {
+            clearTimeout(themeExpiryTimer);
+            const theme = ChatTheme.current();
+            if (theme !== currentTheme) applyTheme(theme);
+            const remaining = ChatTheme.msUntilExpiry();
+            if (remaining !== null) themeExpiryTimer = setTimeout(watchThemeExpiry, Math.min(remaining, 2147483647));
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) watchThemeExpiry();
+        });
+
+        window.chooseTheme = (theme) => {
+            applyTheme(ChatTheme.select(theme));
+            watchThemeExpiry();
         };
+        window.setXmasSnow = (on) => {
+            ChatTheme.setSnow(on);
+            ChatTheme.paint(currentTheme);
+        };
+        document.getElementById('xmas-snow-enable').checked = ChatTheme.isSnowOn();
 
         applyTheme(currentTheme);
+        watchThemeExpiry();
 
 	    // 답장 설정 함수
 	    window.setReply = (id, text, sender) => {
@@ -1404,7 +1462,7 @@ window.toggleSticker = () => {
 	        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
         document.getElementById(id).classList.add('active');
         if(id === 'chat-screen') {
-            setTimeout(scrollToBottom, 100);
+            setTimeout(() => { scrollToBottom(); markAsReadIfWatching(); }, 100);
             stopTabNotification();
         }
 	    }
@@ -1427,39 +1485,45 @@ window.toggleSticker = () => {
             checkUpdatePopup();
 	    }
 
+	    const DELETE_REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
+
+	    // 24시간이 지났거나 시각이 없는(예전 버전) 삭제 요청은 무효로 본다.
+	    function getActiveDeleteVotes(data) {
+	        const requests = Array.isArray(data?.requestedBy) ? data.requestedBy : [];
+	        const requestedAt = data?.requestedAt?.toMillis?.() || 0;
+	        return Date.now() - requestedAt < DELETE_REQUEST_TTL_MS ? requests : [];
+	    }
+
 	    function monitorDeletionVotes() {
 	        if (deleteVotesUnsub) return;
 	        deleteVotesUnsub = onSnapshot(deleteReqRef, async (snap) => {
                 const data = snap.exists() ? snap.data() : {};
-                const requests = data.requestedBy || [];
+                const requests = getActiveDeleteVotes(data);
                 const btn = document.getElementById('delete-chat-btn');
 
                 applyRoomName(data.roomName || DEFAULT_ROOM_NAME, false);
 
                 if (btn) {
-                    if (requests.includes(myId)) {
-                        btn.innerText = `상대방 동의 대기중 (${requests.length}/2)`;
-                        btn.disabled = true;
-                        btn.style.opacity = "0.5";
+                    if (requests.length >= 2) {
+                        btn.innerText = "삭제 다시 시도";
+                    } else if (requests.includes(myId)) {
+                        btn.innerText = "동의 대기중 (1/2) - 눌러서 취소";
                     } else if (requests.length > 0) {
-                        btn.innerText = `상대방이 삭제 요청함 (1/2) - 눌러서 동의`;
-                        btn.disabled = false;
-                        btn.style.opacity = "1";
+                        btn.innerText = "상대방이 삭제 요청함 (1/2) - 눌러서 동의";
                     } else {
                         btn.innerText = "삭제 요청";
-                        btn.disabled = false;
-                        btn.style.opacity = "1";
                     }
                 }
 
-	            if (requests.length >= 2) {
-	                document.getElementById('loading').style.display = 'flex';
-	                // 먼저 요청한 사람이 오프라인이어도 멈추지 않도록, 화면을 연 쪽이 누구든 삭제를 진행한다.
-	                if (!isPerformingDeletion) {
-	                    isPerformingDeletion = true;
-	                    await performFullDeletion();
-	                }
+	            // 먼저 요청한 사람이 오프라인이어도 멈추지 않도록, 화면을 연 쪽이 누구든 삭제를 진행한다.
+	            // 실패했을 때 무한 반복되지 않도록 자동 실행은 화면을 연 동안 한 번만 한다.
+	            if (requests.length >= 2 && !deletionAutoStarted) {
+	                deletionAutoStarted = true;
+	                await performFullDeletion();
 	            }
+	        }, (error) => {
+	            console.error('채팅방 설정 수신 중단:', error);
+	            deleteVotesUnsub = null;
 	        });
     }
 
@@ -1916,6 +1980,17 @@ document.addEventListener("visibilitychange", () => {
         const image = await loadImageElement(sourceFile);
         const naturalWidth = image.naturalWidth || image.width;
         const naturalHeight = image.naturalHeight || image.height;
+
+        // 캔버스로 압축하면 움직임이 사라지므로 한도 안의 GIF는 원본 그대로 보낸다.
+        if (sourceFile.type === 'image/gif' && sourceFile.size <= MAX_IMAGE_BYTES) {
+            return {
+                file: sourceFile,
+                fileName: buildUploadFileName(sourceFile, 'image', 'gif', 'gif'),
+                contentType: 'image/gif',
+                width: naturalWidth,
+                height: naturalHeight
+            };
+        }
         const { width, height } = getResizedDimensions(naturalWidth, naturalHeight, IMAGE_MAX_EDGE);
         const canvas = document.createElement('canvas');
         canvas.width = width;
@@ -1926,12 +2001,20 @@ document.addEventListener("visibilitychange", () => {
         }
         context.drawImage(image, 0, 0, width, height);
 
-        let blob;
+        let blob = null;
         let contentType = 'image/webp';
         let preferredExt = 'webp';
         try {
             blob = await canvasToBlob(canvas, contentType, IMAGE_WEBP_QUALITY);
         } catch (error) {
+            console.warn('WebP 압축 실패, JPEG로 전환:', error);
+        }
+        // WebP를 못 만드는 브라우저(Safari)는 오류 대신 용량이 큰 PNG를 돌려준다.
+        if (blob?.type !== contentType) {
+            // JPEG는 투명을 지원하지 않아 투명한 부분이 검게 되지 않도록 흰색을 깐다.
+            context.globalCompositeOperation = 'destination-over';
+            context.fillStyle = '#ffffff';
+            context.fillRect(0, 0, width, height);
             contentType = 'image/jpeg';
             preferredExt = 'jpg';
             blob = await canvasToBlob(canvas, contentType, IMAGE_JPEG_QUALITY);
@@ -2088,6 +2171,12 @@ document.addEventListener("visibilitychange", () => {
         return !!myName && data.sender === myName;
     }
 
+    // 내가 부른 식단봇의 답은 상대방이 보낸 메시지가 아니다 (읽음 표시·알림 판단용).
+    function isPartnerMessage(data) {
+        if (data?.senderUid) return data.senderUid !== myId;
+        return !isCurrentUserMessage(data);
+    }
+
     function getGalleryImageKey(docId, data) {
         return data?.storagePath || data?.imageUrl || docId;
     }
@@ -2181,6 +2270,31 @@ document.addEventListener("visibilitychange", () => {
         }
     }
 
+    // 서버 응답을 기다리지 않고 바로 화면에 올린다. 연결이 끊겨 있으면 다시 연결될 때 전송된다.
+    // 서버가 거절하면 화면에서 지우고 실패를 알린다.
+    function queueChatMessage(payload) {
+        const messageRef = doc(collection(db, "chats"));
+        pendingMessageCount++;
+        return setDoc(messageRef, payload)
+            .catch((error) => {
+                document.getElementById(`msg-${messageRef.id}`)?.remove();
+                throw error;
+            })
+            .finally(() => { pendingMessageCount--; });
+    }
+
+    // 아직 서버에 도착하지 않은 메시지가 있으면 창을 닫기 전에 경고한다.
+    window.addEventListener('beforeunload', (e) => {
+        // Electron은 경고창 없이 창 닫기만 막아 버리므로 PC 앱에서는 쓰지 않는다.
+        if (window.electronAPI || /Electron/i.test(navigator.userAgent)) return;
+        if (pendingMessageCount > 0) e.preventDefault();
+    });
+
+    function reportBotMessageFailure(error) {
+        console.error('식단봇 메시지 전송 실패:', error);
+        alert("식단 메시지 전송 실패");
+    }
+
     async function postBotTextMessage(text, replyTo = null) {
         ensureApprovedSession();
         const payload = {
@@ -2195,7 +2309,7 @@ document.addEventListener("visibilitychange", () => {
             payload.replyTo = replyTo;
         }
 
-        await addDoc(collection(db, "chats"), payload);
+        queueChatMessage(payload).catch(reportBotMessageFailure);
     }
 
     async function postMealCardMessage(payload, replyTo = null) {
@@ -2211,7 +2325,7 @@ document.addEventListener("visibilitychange", () => {
             messagePayload.replyTo = replyTo;
         }
 
-        await addDoc(collection(db, "chats"), messagePayload);
+        queueChatMessage(messagePayload).catch(reportBotMessageFailure);
     }
 
     async function handleSlashCommand(rawText) {
@@ -2273,7 +2387,11 @@ document.addEventListener("visibilitychange", () => {
             if(currentReplyTarget) {
                 payload.replyTo = currentReplyTarget;
             }
-            await addDoc(collection(db, "chats"), payload); 
+            queueChatMessage(payload).catch((error) => {
+                console.error("메시지 전송 실패:", error);
+                if (!input.value) input.value = text;
+                alert(`전송 실패: ${text.slice(0, 50)}`);
+            });
             cancelReply();
             markAsRead(); 
             scrollToBottom(); 
@@ -2384,11 +2502,35 @@ document.addEventListener("visibilitychange", () => {
     };
 
 	    // [수정 완료] 새로운 loadMessages 함수
+	 function notifyIncomingMessage(data) {
+	    // EXE 작업표시줄 깜빡임
+	    if (window.electronAPI) {
+	        window.electronAPI.triggerFlash();
+	    }
+
+	    // 창이 가려져 있을 때만 알림
+	    if (!document.hidden) return;
+	    startTabNotification();
+	    if (localStorage.getItem('noti_enabled') === 'false' || !canShowSystemNotification()) return;
+
+	    const labels = getThemeLabelSet();
+	    const bodyText = (localStorage.getItem('noti_preview') !== 'false')
+	        ? (data.type === 'image'
+	            ? labels.imageNotificationBody
+	            : data.type === 'file'
+	                ? labels.fileNotificationBody
+	                : getMessagePreviewText(data))
+	        : labels.hiddenNotificationBody;
+	    showSystemNotification(currentTheme === 'excel' ? labels.hiddenNotificationTitle : `💌 ${data.sender}`, { body: bodyText, icon: document.getElementById('favicon').href });
+	 }
+
 	 function loadMessages() {
 	    if (messageUnsub) {
 	        messageUnsub();
 	        messageUnsub = null;
 	    }
+	    messagesGeneration++;
+	    lastServerMsgId = null;
 	    isInitialLoad = true;
 	    resetGalleryState();
 	    oldestMessageSnap = null;
@@ -2401,15 +2543,38 @@ document.addEventListener("visibilitychange", () => {
 	    
 	    messageUnsub = onSnapshot(q, (snapshot) => {
 	        const msgBox = document.getElementById('messages');
-	        
+	        const serverDocs = snapshot.docs.filter((docSnap) => !docSnap.metadata.hasPendingWrites);
+
+	        // 0. 연결이 끊긴 사이 30개 넘게 쌓였으면 중간이 비므로 최근 대화부터 다시 그린다.
+	        if (lastServerMsgId && !snapshot.docs.some((docSnap) => docSnap.id === lastServerMsgId)) {
+	            const newest = serverDocs[serverDocs.length - 1]?.data();
+	            if (newest && isPartnerMessage(newest)) notifyIncomingMessage(newest);
+	            loadMessages();
+	            return;
+	        }
+	        if (serverDocs.length > 0) lastServerMsgId = serverDocs[serverDocs.length - 1].id;
+
 	        // 1. 초기 로딩 시 레이아웃 초기화
+	        const wasInitialLoad = isInitialLoad;
+	        const wasNearBottom = isNearBottom;
+	        let hasMyNewMessage = false;
+	        let hasPartnerNewMessage = false;
 	        if (isInitialLoad) { 
 	            msgBox.innerHTML = '<div id="top-loading" style="display:none;">불러오는 중... ⏳</div>'; 
-	            if (snapshot.docs.length > 0) oldestMessageSnap = snapshot.docs[0];
 	        }
+	        // 느린 연결에서는 첫 결과가 비어 있을 수 있어, 처음 받은 서버 메시지를 기준점으로 잡는다.
+	        if (!oldestMessageSnap && serverDocs.length > 0) oldestMessageSnap = serverDocs[0];
 
         // 2. 변경된 부분만 처리
         snapshot.docChanges().forEach((change) => {
+            if (change.type === "modified") {
+                // 서버에 도착하면 전송 중 표시를 지우고 기기 시계 대신 서버 시각으로 맞춘다.
+                const msgEl = document.getElementById(`msg-${change.doc.id}`);
+                const timestamp = change.doc.data({ serverTimestamps: 'estimate' }).timestamp;
+                if (msgEl && timestamp) msgEl.setAttribute('data-timestamp', timestamp.toMillis());
+                if (msgEl && !change.doc.metadata.hasPendingWrites) msgEl.classList.remove('pending');
+                return;
+            }
             if (change.type === "added") {
                 const data = change.doc.data({ serverTimestamps: 'estimate' });
                 const docId = change.doc.id;
@@ -2429,37 +2594,22 @@ document.addEventListener("visibilitychange", () => {
                 }
 
                 // 4. 알림 로직 (EXE 및 윈도우 알림)
-                if (!isInitialLoad && !isCurrentUserMessage(data)) {
-                    // EXE 작업표시줄 깜빡임
-                    if (window.electronAPI) {
-                        window.electronAPI.triggerFlash();
-                    }
-
-                    // 창이 가려져 있을 때만 알림
-                    if (document.hidden) {
-                        startTabNotification();
-                        if (localStorage.getItem('noti_enabled') !== 'false' && canShowSystemNotification()) {
-                            const labels = getThemeLabelSet();
-                            let bodyText = (localStorage.getItem('noti_preview') !== 'false')
-                                ? (data.type === 'image'
-                                    ? labels.imageNotificationBody
-                                    : data.type === 'file'
-                                        ? labels.fileNotificationBody
-                                        : getMessagePreviewText(data))
-                                : labels.hiddenNotificationBody;
-                            showSystemNotification(currentTheme === 'excel' ? labels.hiddenNotificationTitle : `💌 ${data.sender}`, { body: bodyText, icon: document.getElementById('favicon').href });
-                        }
-                    }
+                if (isPartnerMessage(data)) {
+                    hasPartnerNewMessage = true;
+                    if (!isInitialLoad) notifyIncomingMessage(data);
+                } else {
+                    hasMyNewMessage = true;
                 }
 
                 // 5. 메시지 화면에 추가
                 const msgHTML = createMessageHTML(data, docId);
                 msgBox.insertAdjacentHTML('beforeend', msgHTML); 
+                if (change.doc.metadata.hasPendingWrites) document.getElementById(`msg-${docId}`)?.classList.add('pending');
                 hydrateMessageAsset(docId, data);
                 
                 // 데이터 보관 및 읽음 처리용 시간 업데이트
                 if (data.type === 'image') queueGalleryImage(docId, data, false);
-                if(!isCurrentUserMessage(data) && data.timestamp) {
+                if(isPartnerMessage(data) && data.timestamp) {
                     const time = data.timestamp.toMillis();
                     if(time > lastPartnerMsgTime) lastPartnerMsgTime = time;
                 }
@@ -2471,16 +2621,27 @@ document.addEventListener("visibilitychange", () => {
             isInitialLoad = false; 
         }
         
-        // 새 메시지가 오면 항상 아래로 스크롤
-        scrollToBottom();
+        // 옛 대화를 보는 중이면 끌어내리지 않고 버튼으로 알려준다.
+        if (wasInitialLoad || wasNearBottom || hasMyNewMessage) {
+            scrollToBottom();
+            if (!wasInitialLoad && hasPartnerNewMessage) markAsReadIfWatching();
+        } else if (hasPartnerNewMessage) {
+            hasUnseenMessages = true;
+            document.getElementById('new-message-btn').style.display = 'block';
+        }
         updateReadStatus();
         updateGalleryPreview(); 
+    }, (error) => {
+        // 오류가 나면 구독이 끝나므로 잠시 뒤 다시 연결한다.
+        console.error('메시지 수신 중단:', error);
+        setTimeout(() => { if (accessApproved) loadMessages(); }, 5000);
     });
 
     // 스크롤 이벤트 리스너 (한 번만 등록되도록 외부 확인 필요 없으면 유지)
 const msgBox = document.getElementById('messages'); 
     msgBox.onscroll = () => {
         isNearBottom = msgBox.scrollHeight - msgBox.scrollTop - msgBox.clientHeight < 150;
+        if (isNearBottom && hasUnseenMessages) clearUnseenMessages();
         if (msgBox.scrollTop === 0 && !isFetchingOlder && oldestMessageSnap) { 
             loadMoreMessages(); 
         }
@@ -2492,6 +2653,7 @@ const msgBox = document.getElementById('messages');
     async function loadMoreMessages(untilTs = null) {
         if (isFetchingOlder) return false;
         isFetchingOlder = true;
+        const generation = messagesGeneration;
         const topLoading = document.getElementById('top-loading');
         topLoading.innerText = "불러오는 중... ⏳";
         topLoading.style.display = 'block';
@@ -2501,6 +2663,7 @@ const msgBox = document.getElementById('messages');
                 ? query(collection(db, "chats"), where("timestamp", ">=", new Date(untilTs)), orderBy("timestamp", "desc"), startAfter(oldestMessageSnap))
                 : query(collection(db, "chats"), orderBy("timestamp", "desc"), startAfter(oldestMessageSnap), limit(30));
             const snapshot = await getDocs(q);
+            if (generation !== messagesGeneration) return false; // 기다리는 사이 대화를 새로 그렸음
 
             if (!snapshot.empty) {
                 const msgBox = document.getElementById('messages');
@@ -2529,7 +2692,7 @@ const msgBox = document.getElementById('messages');
 
                     html += createMessageHTML(data, doc.id);
                     if (data.type === 'image') queueGalleryImage(doc.id, data, true);
-                    if(!isCurrentUserMessage(data) && data.timestamp) {
+                    if(isPartnerMessage(data) && data.timestamp) {
                         const time = data.timestamp.toMillis();
                         if(time > lastPartnerMsgTime) lastPartnerMsgTime = time;
                     }
@@ -2547,7 +2710,7 @@ const msgBox = document.getElementById('messages');
                 });
 
                 const newHeight = msgBox.scrollHeight;
-                msgBox.scrollTop = newHeight - oldHeight;
+                msgBox.scrollTo({ top: newHeight - oldHeight, behavior: 'instant' });
                 updateReadStatus();
                 topLoading.style.display = 'none';
             } else if (untilTs) {
@@ -2561,7 +2724,7 @@ const msgBox = document.getElementById('messages');
             topLoading.innerText = "불러오기 실패. 다시 시도해주세요.";
             return false;
         } finally {
-            isFetchingOlder = false;
+            if (generation === messagesGeneration) isFetchingOlder = false;
         }
     }
 
@@ -2714,7 +2877,7 @@ const msgBox = document.getElementById('messages');
             const bgX = -(col * displaySize);
             const bgY = -(row * displaySize);
 
-	        contentHtml = `
+	        contentHtml = pack.hidden ? '(이모티콘)' : `
 	            <div class="sticker-msg" style="
 	                background-image: url('${escapeAttribute(pack.url)}');
 	                background-size: ${bgW}px ${bgH}px;
@@ -2746,7 +2909,25 @@ const msgBox = document.getElementById('messages');
 	        </div>`;
 	}
 
-    function scrollToBottom() { const msgBox = document.getElementById('messages'); isNearBottom = true; msgBox.scrollTop = msgBox.scrollHeight; }
+    // 부드러운 스크롤 도중에는 '맨 아래'가 아닌 것으로 판정되므로 즉시 이동한다.
+    function scrollToBottom() {
+        const msgBox = document.getElementById('messages');
+        isNearBottom = true;
+        msgBox.scrollTo({ top: msgBox.scrollHeight, behavior: 'instant' });
+        if (hasUnseenMessages) clearUnseenMessages();
+    }
+    window.scrollToBottom = scrollToBottom;
+
+    function clearUnseenMessages() {
+        hasUnseenMessages = false;
+        document.getElementById('new-message-btn').style.display = 'none';
+        markAsReadIfWatching();
+    }
+
+    // 채팅 화면을 실제로 보고 있을 때만 읽음 처리한다.
+    function markAsReadIfWatching() {
+        if (!document.hidden && document.getElementById('chat-screen').classList.contains('active')) markAsRead();
+    }
 
     // 사진이 늦게 로드되면서 높이가 늘어나도, 맨 아래를 보고 있었다면 계속 맨 아래에 붙어 있게 한다.
     document.getElementById('messages').addEventListener('load', (e) => {
@@ -2822,6 +3003,7 @@ const msgBox = document.getElementById('messages');
     window.clearCache = async () => {
         if(confirm("캐시를 삭제하면 자동 로그인 정보가 지워집니다. 진행할까요?")) {
             localStorage.clear();
+            await searchIndex.clear();
             try {
                 await signOut(auth);
             } catch (error) {
@@ -2832,16 +3014,45 @@ const msgBox = document.getElementById('messages');
     };
 
     window.requestDeleteHistory = async () => {
-        if(!confirm("⚠️ 모든 대화와 첨부 파일이 삭제됩니다. 복구 불가!\n\n동의하시겠습니까? (상대방도 동의해야 최종 삭제됩니다)")) return;
-
         try {
             ensureApprovedSession();
-            await setDoc(deleteReqRef, { requestedBy: arrayUnion(myId) }, { merge: true });
-            alert("삭제 요청을 보냈습니다. 상대방도 동의하면 즉시 삭제됩니다.");
+            const snap = await getDoc(deleteReqRef);
+            const votes = getActiveDeleteVotes(snap.data());
+
+            if (votes.length >= 2) {
+                if (confirm("두 명 모두 동의한 상태입니다. 삭제를 다시 시도할까요?")) await performFullDeletion();
+                return;
+            }
+
+            const isCancel = votes.includes(myId);
+            const message = isCancel
+                ? "삭제 요청을 취소할까요?"
+                : votes.length > 0
+                    ? "⚠️ 상대방이 이미 동의했습니다. 확인을 누르면 모든 대화와 첨부 파일이 즉시 삭제됩니다. 복구 불가!\n\n정말 삭제할까요?"
+                    : "⚠️ 모든 대화와 첨부 파일의 삭제를 요청합니다. 복구 불가!\n\n상대방이 24시간 안에 동의하면 즉시 삭제됩니다. 요청할까요?";
+            if (!confirm(message)) return;
+
+            // 확인 창을 보는 사이 상대방의 요청이 바뀌었으면, 읽은 안내와 다른 일이 일어나지 않게 중단한다.
+            const applied = await runTransaction(db, async (transaction) => {
+                const latest = getActiveDeleteVotes((await transaction.get(deleteReqRef)).data());
+                if (latest.length !== votes.length || latest.includes(myId) !== isCancel) return false;
+                transaction.set(deleteReqRef, {
+                    requestedBy: isCancel ? latest.filter((uid) => uid !== myId) : [...latest, myId],
+                    requestedAt: serverTimestamp()
+                }, { merge: true });
+                return true;
+            });
+
+            if (!applied) alert("그 사이 요청 상태가 바뀌었어요. 버튼을 다시 확인해주세요.");
+            else if (isCancel) alert("삭제 요청을 취소했습니다.");
+            else if (votes.length === 0) alert("삭제 요청을 보냈습니다. 24시간 안에 상대방도 동의하면 즉시 삭제됩니다.");
         } catch(e) { console.error(e); alert("요청 중 오류 발생"); }
     };
 
 	    async function performFullDeletion() {
+	        if (isPerformingDeletion) return;
+	        isPerformingDeletion = true;
+	        setLoadingMessage('대화 내역을 삭제하는 중...');
 	        try {
 	            const q = query(collection(db, "chats"));
 	            const snapshot = await getDocs(q);
@@ -2878,7 +3089,12 @@ const msgBox = document.getElementById('messages');
 	            await searchIndex.clear();
 	            alert("모든 데이터가 안전하게 삭제되었습니다.");
 	            location.reload();
-	        } catch(e) { console.error(e); isPerformingDeletion = false; alert("삭제 실패"); location.reload(); }
+	        } catch(e) {
+	            console.error(e);
+	            isPerformingDeletion = false;
+	            hideLoadingMessage();
+	            alert("삭제를 끝내지 못했어요. 설정 화면의 '삭제 다시 시도'를 눌러주세요.");
+	        }
 	    }
 
 window.toggleSearch = () => { 
@@ -3142,7 +3358,12 @@ window.toggleSearch = () => {
             return;
         }
 
+        await verifySession(user, guardToken);
+    });
+
+    async function verifySession(user, guardToken) {
         setLoadingMessage('승인된 계정인지 확인하는 중...');
+        let isWaitingForNetwork = false;
         try {
             const normalizedEmail = normalizeEmail(user.email || "");
             if (!normalizedEmail) {
@@ -3161,6 +3382,14 @@ window.toggleSearch = () => {
             await applyApprovedSession(user);
         } catch (error) {
             console.error("인증 상태 확인 실패:", error);
+            if (guardToken !== authGuardToken) return;
+            // 인터넷 문제라면 로그아웃시키지 않고 연결될 때까지 다시 확인한다.
+            if (error?.code === 'unavailable' || error?.code === 'deadline-exceeded') {
+                isWaitingForNetwork = true;
+                setLoadingMessage('인터넷 연결을 기다리는 중...');
+                setTimeout(() => { if (guardToken === authGuardToken) verifySession(user, guardToken); }, 3000);
+                return;
+            }
             alert("로그인 상태를 확인하는 중 오류가 발생했어요. 다시 로그인해주세요.");
             try {
                 await signOut(auth);
@@ -3168,11 +3397,11 @@ window.toggleSearch = () => {
                 console.warn('인증 확인 실패 후 로그아웃 실패:', signOutError);
             }
         } finally {
-            if (guardToken === authGuardToken) {
+            if (guardToken === authGuardToken && !isWaitingForNetwork) {
                 hideLoadingMessage();
             }
         }
-    });
+    }
 
 // [추가] 입력창 자동 높이 조절 및 엔터키 전송 설정
 const msgInputBox = document.getElementById('msg-input');
@@ -3204,14 +3433,34 @@ msgInputBox.addEventListener('keydown', function(e) {
 });// ==========================================
     // 📢 [추가] 업데이트 팝업 로직
     // ==========================================
+    // 업데이트 후 첫 팝업은 크리스마스 테마 선택, 닫으면 업데이트 알림으로 이어진다.
     window.checkUpdatePopup = function() {
+        if (ChatTheme.shouldShowPopup()) {
+            document.getElementById('xmas-modal').style.display = 'flex';
+            return;
+        }
+        showUpdateNotes();
+    };
+
+    window.applyXmasChoice = function() {
+        chooseTheme(document.querySelector('input[name="xmas-choice"]:checked').value);
+        closeXmasPopup();
+    };
+
+    window.closeXmasPopup = function() {
+        ChatTheme.markPopupSeen();
+        document.getElementById('xmas-modal').style.display = 'none';
+        showUpdateNotes();
+    };
+
+    function showUpdateNotes() {
         const savedUpdateSignature = localStorage.getItem('seen_update_signature');
 
         // 저장된 패치 서명과 현재 패치 정보가 다르면 팝업 띄움
         if (savedUpdateSignature !== UPDATE_SIGNATURE) {
             document.getElementById('update-modal').style.display = 'flex';
         }
-    };
+    }
 
 	    window.closeUpdatePopup = function() {
 	        // 닫기 버튼 누르면 현재 패치 정보를 저장함 (다음에 안 뜨게)

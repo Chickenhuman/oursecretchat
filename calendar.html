@@ -170,6 +170,19 @@ import { escapeHtml } from "./scripts/chat/utils.js";
         return approvedSnap.exists();
     }
 
+    // 인터넷이 끊긴 동안에는 첫 화면으로 쫓아내지 않고 연결될 때까지 다시 확인한다.
+    async function waitForApproval(user) {
+        while (true) {
+            try {
+                return await isApprovedUser(user);
+            } catch (error) {
+                if (error?.code !== "unavailable" && error?.code !== "deadline-exceeded") throw error;
+                document.getElementById('loading').innerText = "인터넷 연결을 기다리는 중...";
+                await new Promise((resolve) => setTimeout(resolve, 3000));
+            }
+        }
+    }
+
     async function handleDeniedUser(user) {
         accessGranted = false;
         try {
@@ -189,7 +202,7 @@ import { escapeHtml } from "./scripts/chat/utils.js";
             return;
         }
 
-        isApprovedUser(user)
+        waitForApproval(user)
             .then((approved) => {
                 if (!approved) {
                     handleDeniedUser(user);
@@ -270,12 +283,14 @@ import { escapeHtml } from "./scripts/chat/utils.js";
     }
 
     window.changeMonth = (delta) => {
-        currentDate.setMonth(currentDate.getMonth() + delta);
-        loadEvents(); 
+        // 31일에 setMonth를 쓰면 짧은 달을 건너뛰므로 항상 1일을 기준으로 옮긴다.
+        currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + delta, 1);
+        renderCalendar(); // 일정은 전체를 실시간으로 받아 두고 있어 다시 구독할 필요가 없다.
     };
 
     function loadEvents() {
         ensureApprovedSession();
+        document.getElementById('loading').innerText = "일정 불러오는 중...";
         document.getElementById('loading').style.display = 'block';
         if (eventsUnsub) {
             eventsUnsub();
