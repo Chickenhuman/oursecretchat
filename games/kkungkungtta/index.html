@@ -20,19 +20,46 @@
     <strong id="loading-message">게임방에 연결하는 중...</strong>
   </div>
 
-  <div id="app-shell" class="app-shell" data-status="loading">
+  <div id="app-shell" class="app-shell" data-screen="title" data-status="waiting">
     <header class="topbar">
-      <a class="icon-button" href="../index.html" aria-label="게임 목록으로 돌아가기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <button id="back-button" class="icon-button" type="button" aria-label="뒤로 가기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
       <div class="title-wrap">
         <h1>잰갱따리잰갱따</h1>
-        <span id="app-status">연결 확인 중</span>
+        <span id="app-status"></span>
       </div>
-      <button id="settings-open" class="icon-button" type="button" aria-label="게임 설정 열기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
     </header>
 
     <main>
       <div id="connection-banner" class="connection-banner" role="alert" hidden></div>
 
+      <section id="title-screen" class="title-screen">
+        <h2 id="title-word" class="title-word" aria-label="잰갱따리잰갱따"></h2>
+        <svg class="title-pencil" aria-hidden="true" viewBox="0 0 280 34"><path d="M4 30C60 20 120 33 178 24" class="title-stroke"/><g transform="rotate(-4 230 16)"><path d="M178 16L204 5V27Z" fill="#f6d9ae"/><path d="M178 16L187 12.2V19.8Z" fill="#23303f"/><path d="M204 5H258V27H204Z" fill="#2f9e78"/><path d="M258 5H265V27H258Z" fill="#b9c4cd"/><path d="M265 5H274Q277 16 274 27H265Z" fill="#f49aa8"/></g></svg>
+        <div class="title-actions">
+          <p id="title-notice" class="title-notice" role="status" hidden></p>
+          <button id="solo-button" class="secondary-button" type="button" hidden>혼자하기</button>
+          <button id="duo-button" class="primary-button" type="button" hidden>같이하기</button>
+          <a id="login-action" class="primary-button link-button" href="../../index.html" hidden>채팅방에서 로그인하기</a>
+        </div>
+      </section>
+
+      <form id="setup-form" class="setup-screen" hidden>
+        <h2 id="setup-title"></h2>
+        <div id="settings-fields">
+          <label class="field"><span>글자 수</span><select id="word-length"><option value="2">2글자</option><option value="3" selected>3글자</option><option value="4">4글자</option><option value="0">자유</option></select></label>
+          <label class="switch-field"><span>고유명사 허용</span><input id="allow-proper-nouns" type="checkbox" checked></label>
+          <label class="field"><span>제한 시간</span><select id="base-turn-seconds"><option value="10">10초</option><option value="12" selected>12초</option><option value="15">15초</option><option value="20">20초</option><option value="30">30초</option></select></label>
+          <label class="switch-field"><span>점점 빨라지기</span><input id="speed-up-enabled" type="checkbox" checked></label>
+          <div id="speed-up-fields" class="speed-fields">
+            <label class="field"><span>몇 턴마다</span><select id="speed-up-every"><option value="2">2턴</option><option value="3">3턴</option><option value="4" selected>4턴</option><option value="5">5턴</option><option value="6">6턴</option></select></label>
+            <label class="field"><span>단축</span><select id="speed-up-seconds"><option value="1" selected>1초</option><option value="2">2초</option><option value="3">3초</option></select></label>
+            <label class="field"><span>최소 시간</span><select id="min-turn-seconds"><option value="3">3초</option><option value="5" selected>5초</option><option value="7">7초</option><option value="10">10초</option></select></label>
+          </div>
+        </div>
+        <button id="setup-submit" class="primary-button" type="submit"></button>
+      </form>
+
+      <div id="game-screen" class="game-screen" hidden>
       <section id="result" class="result" aria-live="polite" hidden>
         <h2 id="result-title"></h2>
         <p id="result-copy"></p>
@@ -51,7 +78,7 @@
 
       <section class="word-stage" aria-label="쿵쿵따 게임판">
         <div id="word-display" class="word"></div>
-        <div id="turn-message" class="turn-message" aria-live="polite">게임방에 참가하는 중이에요.</div>
+        <div id="turn-message" class="turn-message" aria-live="polite"></div>
       </section>
 
       <form id="answer-form" class="answer-form" autocomplete="off" hidden><label class="sr-only" for="word-input">단어 입력</label><input id="word-input" type="text" inputmode="text" enterkeyhint="send" maxlength="20" placeholder="세 글자 단어" disabled><button id="submit-button" class="primary-button" type="submit" disabled>외치기</button></form>
@@ -60,31 +87,22 @@
       <ol id="word-history" class="history" aria-label="사용한 단어"></ol>
 
       <section class="control-card" aria-live="polite">
-        <h2 id="control-title">게임방 연결 중</h2>
-        <p id="control-copy">채팅방 로그인 정보를 확인하고 있어요.</p>
+        <h2 id="control-title"></h2>
         <div class="control-actions">
-          <button id="primary-action" class="primary-button" type="button" disabled>잠시만요</button>
+          <button id="primary-action" class="primary-button" type="button" disabled>게임 시작</button>
+          <button id="settings-open" class="secondary-button" type="button" hidden>설정 바꾸기</button>
           <button id="forfeit-button" class="secondary-button" type="button" hidden>이번 판 포기</button>
-          <a id="login-action" class="primary-button link-button" href="../../index.html" hidden>채팅방에서 로그인하기</a>
         </div>
       </section>
-      <p class="dictionary-credit">단어: 표준국어대사전 · 위키백과 (CC BY-SA)<br>나무위키 2021.3 (<a href="https://creativecommons.org/licenses/by-nc-sa/2.0/kr/" target="_blank" rel="noopener">CC BY-NC-SA 2.0 KR</a>)</p>
+      </div>
     </main>
   </div>
 
   <dialog id="settings-dialog" class="settings-dialog">
     <form id="settings-form">
       <div class="dialog-heading"><strong>게임 설정</strong><button id="settings-close" class="dialog-close" type="button" aria-label="설정 닫기">×</button></div>
-      <label class="field"><span>단어 길이</span><select id="word-length"><option value="2">2글자</option><option value="3" selected>3글자 (기본)</option><option value="4">4글자</option><option value="0">글자 수 무제한</option></select></label>
-      <label class="switch-field"><span><strong>고유명사 허용</strong><small>사람, 게임, 노래 제목까지 위키에 있으면 인정해요.</small></span><input id="allow-proper-nouns" type="checkbox" checked></label>
-      <label class="field"><span>첫 제한 시간</span><select id="base-turn-seconds"><option value="10">10초</option><option value="12" selected>12초 (기본)</option><option value="15">15초</option><option value="20">20초</option><option value="30">30초</option></select></label>
-      <label class="switch-field"><span><strong>점점 빨라지기</strong><small>정해진 턴마다 제한 시간을 줄여요.</small></span><input id="speed-up-enabled" type="checkbox" checked></label>
-      <div id="speed-up-fields" class="paired-fields">
-        <label class="field compact"><span>몇 턴마다</span><select id="speed-up-every"><option value="3">3턴</option><option value="4" selected>4턴</option><option value="5">5턴</option><option value="6">6턴</option></select></label>
-        <label class="field compact"><span>얼마나 단축</span><select id="speed-up-seconds"><option value="1" selected>1초</option><option value="2">2초</option><option value="3">3초</option></select></label>
-      </div>
-      <label class="field"><span>최소 제한 시간</span><select id="min-turn-seconds"><option value="3">3초</option><option value="5" selected>5초 (기본)</option><option value="7">7초</option><option value="10">10초</option></select></label>
-      <button class="primary-button" type="submit">설정 저장</button>
+      <div id="settings-slot"></div>
+      <button class="primary-button" type="submit">저장</button>
     </form>
   </dialog>
 

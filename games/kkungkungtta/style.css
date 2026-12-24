@@ -27,6 +27,23 @@ body {
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* 타이틀과 방 설정 */
+.game-screen { display: contents; }
+.title-screen { flex: 1; container-type: inline-size; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 20px; }
+.title-word { --size: min(104px, 24cqw); margin: 0; display: grid; justify-items: center; gap: 14px; }
+.title-word div { display: flex; padding-left: 3px; }
+.title-word .last { color: var(--red); }
+.title-pencil { width: min(320px, 84%); overflow: visible; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; }
+.title-stroke { fill: none; stroke: var(--red); stroke-width: 5; stroke-linecap: round; }
+.title-actions { width: 100%; display: grid; gap: 14px; }
+.title-actions > :is(button, a) { width: 100%; height: 66px; font-size: 32px; }
+.title-notice { margin: 0 auto; padding: 0 8px; background: #fff; font-size: 23px; text-align: center; }
+.app-shell[data-screen="title"] .title-wrap { visibility: hidden; }
+.setup-screen { flex: 1 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.setup-screen h2 { width: fit-content; margin: 6px auto 0; padding: 0 10px; background: #fff; font-size: 38px; line-height: 1.1; }
+.setup-screen #settings-fields { padding: 16px 16px 4px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; }
+.setup-screen .primary-button { width: 100%; height: 62px; margin-top: auto; font-size: 30px; }
+
 /* 공책 */
 .app-shell {
   width: min(100%, 560px);
@@ -92,7 +109,7 @@ main > * { flex: none; }
 /* 받아쓰기 칸 */
 .word-stage { container-type: inline-size; text-align: center; }
 .word { --size: max(46px, min(112px, 100cqw / var(--n, 3))); position: relative; width: fit-content; max-width: 100%; margin: 0 auto; padding-left: 3px; display: flex; flex-wrap: wrap; justify-content: center; }
-.word span {
+.word span, .title-word span {
   width: calc(var(--size) - 1px);
   height: var(--size);
   margin: 0 0 0 -3px;
@@ -135,19 +152,15 @@ main > * { flex: none; }
 .control-card h2 { width: fit-content; margin: 0 auto; padding: 0 8px; background: #fff; font-size: 26px; line-height: 1.2; }
 .control-card p { width: fit-content; margin: 4px auto 12px; padding: 0 8px; background: #fff; color: var(--soft); }
 .control-card :is(h2, p):empty { display: none; }
-.control-actions { display: flex; justify-content: center; }
+.control-actions { display: grid; gap: 10px; justify-items: center; }
 .primary-button { height: 56px; padding: 0; border: 3px solid var(--ink); border-radius: 12px; background: var(--red); color: #fff; font-size: 25px; cursor: pointer; }
 .control-actions .primary-button { width: 100%; height: 60px; font-size: 30px; }
 .primary-button:disabled { background: #dfe5ea; color: #56636f; cursor: default; }
 .secondary-button { height: 46px; padding: 0 24px; border: 3px solid var(--ink); border-radius: 12px; background: #fff; font-size: 21px; cursor: pointer; }
 .link-button { display: grid; place-items: center; text-decoration: none; }
-.dictionary-credit { margin: 0; color: var(--soft); font-size: 14px; text-align: center; }
-.dictionary-credit a { color: inherit; white-space: nowrap; }
-
 /* 화면 상태별 배치 */
 .app-shell:not([data-status="playing"]) .timer,
-.app-shell[data-status="ended"] .players,
-.app-shell[data-status="playing"] .dictionary-credit { display: none; }
+.app-shell[data-status="ended"] .players { display: none; }
 .app-shell:not([data-status="playing"]):not([data-status="ended"]) .word-stage { margin-block: 20px; }
 .app-shell[data-status="ended"] .word-stage { margin-block: 14px 6px; }
 
@@ -168,7 +181,7 @@ main > * { flex: none; }
 .switch-field strong, .switch-field small { display: block; }
 .switch-field small { color: var(--soft); font-size: 17px; }
 .switch-field input { flex: none; width: 28px; height: 28px; accent-color: var(--red); }
-.paired-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.speed-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .settings-dialog .primary-button { width: 100%; }
 
 @media (min-width: 640px) { .app-shell { border-inline: 4px solid var(--ink); } }

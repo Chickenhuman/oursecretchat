@@ -13,6 +13,7 @@ const {
   validateWordShape,
 } = require("../gameEngine");
 const dictionary = require("../dictionary");
+const { pickBotWord } = require("../bot");
 
 test("단어를 NFC 한글 형태로 정규화한다", () => {
   assert.equal(normalizeWord("  기차표  "), "기차표");
@@ -115,4 +116,20 @@ test("한방단어는 첫 턴에만 막는다", () => {
   assert.equal(judgeWord({ ...input, turnNumber: 2 }).valid, true);
   assert.equal(judgeWord({ ...input, word: "자동차", turnNumber: 1 }).valid, true);
   assert.equal(judgeWord({ ...input, word: "뷁뷁뷁", turnNumber: 1 }).code, "not_in_dictionary");
+});
+
+test("봇은 규칙에 맞는 단어를 내고 가끔 틀린다", () => {
+  for (const wordLength of [0, 2, 3, 4]) {
+    const settings = normalizeSettings({ wordLength });
+    const base = { dictionary, wordLength, allowProperNouns: true };
+    const first = pickBotWord({ room: { turnNumber: 1 }, settings, dictionary });
+    assert.equal(judgeWord({ ...base, word: first, turnNumber: 1 }).valid, true, first);
+    const room = { turnNumber: 2, lastWord: "보온력", usedWords: ["역도산"] };
+    const next = pickBotWord({ room, settings, dictionary });
+    assert.equal(judgeWord({ ...base, word: next, previousWord: "보온력", usedWords: ["역도산"], turnNumber: 2 }).valid, true, next);
+  }
+  const settings = normalizeSettings({});
+  const wrong = pickBotWord({ room: { turnNumber: 9, lastWord: "개나리" }, settings, dictionary, random: () => 0.01 });
+  assert.equal(judgeWord({ dictionary, allowProperNouns: true, wordLength: 3, word: wrong, previousWord: "개나리", turnNumber: 9 }).code, "not_in_dictionary");
+  assert.equal(pickBotWord({ room: { turnNumber: 3, lastWord: "새벽녘" }, settings, dictionary }), "");
 });

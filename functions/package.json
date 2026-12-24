@@ -7,7 +7,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check index.js && node --check dictionary.js && node --check gameEngine.js"
+    "check": "node --check index.js && node --check dictionary.js && node --check bot.js && node --check gameEngine.js"
   },
   "dependencies": {
     "@google-cloud/functions-framework": "^5.0.5",
