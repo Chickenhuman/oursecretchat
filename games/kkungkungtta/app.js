@@ -10,6 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
 import { firebaseConfig } from "../../scripts/chat/config.js";
+import { setGameActivity } from "../../scripts/game-presence.js";
 import { buzz, isSoundOn, letterGap, slamWord, tick, toggleSound, unlockSound } from "./effects.js";
 import { clearRobot, fireEyes, isDoomed, placeRobot, robotIcon, setDoom } from "./doom.js";
 import { attack, heal, speak, strike } from "./battle.js";
@@ -893,6 +894,25 @@ function renderTitle() {
   elements.loginAction.hidden = Boolean(currentUser);
 }
 
+// 채팅방 상태창에 보여줄, 지금 하고 있는 일
+function currentActivity() {
+  if (screen === "ranking") return "기록 보는 중";
+  if (screen === "setup") return mode === "solo" ? "혼자하기 준비 중" : "방 만드는 중";
+  if (screen !== "room") return "";
+  if (mode === "watch") return "관람 중";
+  if (mode === "solo") return isCoop() ? "혼자 보스전 중" : "혼자하기 중";
+  const kind = isCoop() ? "협동전" : "대결";
+  if (currentRoom.status === "playing") return `${kind} 중`;
+  const partner = partnerOf(currentRoom);
+  return partner && !partner.left ? `${kind} 준비 중` : `${kind} 기다리는 중`;
+}
+
+function syncActivity() {
+  // 방에 들어가는 동안에는 방 상태를 받을 때까지 기다린다.
+  if (screen === "room" && !currentRoom) return;
+  setGameActivity(currentActivity());
+}
+
 function showScreen(next) {
   screen = next;
   elements.shell.dataset.screen = next;
@@ -908,6 +928,7 @@ function showScreen(next) {
   syncTheme();
   renderChat();
   renderTitle();
+  syncActivity();
 }
 
 function resetRoomState() {
@@ -1090,6 +1111,7 @@ function applyRoom(room) {
     showFeedback("방장이 설정을 바꿨어요");
   }
   renderRoom();
+  syncActivity();
   scheduleBot();
 }
 
