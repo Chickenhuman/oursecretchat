@@ -7,6 +7,7 @@ const {
   getLastSyllable,
   getTurnDurationMs,
   getWordScore,
+  getWrongPenalty,
   judgeWord,
   nextPlayerUid,
   normalizeSettings,
@@ -255,4 +256,8 @@ test("어려운 보스는 이을 단어가 있지만 적은 단어를 낸다", (
     const count = dictionary.countWordsStartingWith(getAllowedStarts(word.at(-1)), 3);
     assert.ok(count >= 8 && count <= 60, `${word} ${count}`);
   }
+});
+
+test("틀릴 때마다 20점씩 깎고 0점 아래로는 내려가지 않는다", () => {
+  assert.deepEqual([500, 20, 7, 0, undefined].map(getWrongPenalty), [20, 20, 7, 0, 0]);
 });

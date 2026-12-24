@@ -9,6 +9,7 @@ const {
   getLastSyllable,
   getTurnDurationMs,
   getWordScore,
+  getWrongPenalty,
   judgeWord,
   nextPlayerUid,
   normalizeSettings,
@@ -188,6 +189,7 @@ function newRoom({ hostUid, players, settings, now }) {
     endReason: null,
     failureWord: "",
     lastResult: null,
+    slip: null,
     createdAt: FieldValue.serverTimestamp(),
     ...nowFields(now),
   };
@@ -351,6 +353,17 @@ function missFields({ room, uid, code, message, now, word = "" }) {
   };
 }
 
+// 틀렸지만 다시 낼 수 있을 때. 차례와 남은 시간은 그대로 두고, 틀린 단어를 모든 화면에 보여준다.
+function slipFields({ room, uid, code, word, now }) {
+  const score = Number(room.scores?.[uid]) || 0;
+  const points = RETRYABLE_CODES.has(code) ? 0 : getWrongPenalty(score);
+  return {
+    scores: { ...(room.scores || {}), [uid]: score - points },
+    slip: { uid, code, word, points, turnSequence: Number(room.turnSequence) || 0, atMs: now },
+    ...nowFields(now),
+  };
+}
+
 // 체력이 0이 됐을 때. 무한 모드면 다음 단계로 넘어가고, 아니면 이긴다.
 function coopWinFields({ room, coop, now, afterUid, lastResult }) {
   if (coop.level === "endless") {
@@ -507,7 +520,10 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
       const { code, message, word } = verdict;
       const now = Date.now();
       // 빈 칸과 첫 턴 한방단어는 틀린 단어가 아니다. 재입력을 켜면 사람은 제한 시간 안에서 몇 번이든 다시 낼 수 있다.
-      if (!botTurn && (settings.allowRetry || RETRYABLE_CODES.has(code))) return { accepted: false, retry: true, code, word, message, serverNowMs: now };
+      if (!botTurn && (settings.allowRetry || RETRYABLE_CODES.has(code))) {
+        if (code !== "empty") update(slipFields({ room, uid, code, word, now }));
+        return { accepted: false, retry: true, code, word, message, serverNowMs: now };
+      }
       update(missFields({ room, uid, code, message, now, word }));
       return { accepted: false, ended: !room.coop, code, word, message, serverNowMs: now };
     }

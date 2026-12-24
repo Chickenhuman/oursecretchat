@@ -18,6 +18,9 @@ const DEFAULT_SETTINGS = Object.freeze({
 // 첫 턴에는 이어갈 단어가 이보다 적은 단어(한방단어)를 낼 수 없다.
 const MIN_FIRST_TURN_CONTINUATIONS = 5;
 
+// 재입력을 켰을 때 틀릴 때마다 깎는 점수
+const WRONG_WORD_PENALTY = 20;
+
 const FAILURE_MESSAGES = Object.freeze({
   empty: "단어를 입력하지 않았어요.",
   invalid_chars: "첫 글자와 마지막 글자는 한글이어야 해요. 영어와 숫자는 중간에만 쓸 수 있어요.",
@@ -158,6 +161,11 @@ function getWordScore({ word, remainingMs, durationMs }) {
   return Math.round(length * length * 10 * (1 + speed));
 }
 
+// 틀린 단어로 깎을 점수. 점수는 0 아래로 내려가지 않는다.
+function getWrongPenalty(score) {
+  return Math.min(WRONG_WORD_PENALTY, Math.max(0, Number(score) || 0));
+}
+
 function nextPlayerUid(players, currentUid) {
   if (!Array.isArray(players) || players.length !== 2) return null;
   return players.find((player) => player.uid !== currentUid)?.uid || null;
@@ -170,6 +178,7 @@ module.exports = {
   getLastSyllable,
   getTurnDurationMs,
   getWordScore,
+  getWrongPenalty,
   hasMixed,
   judgeWord,
   nextPlayerUid,

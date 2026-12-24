@@ -122,6 +122,9 @@ const elements = {
   appStatus: document.getElementById("app-status"),
   banner: document.getElementById("connection-banner"),
   settingsOpen: document.getElementById("settings-open"),
+  confirmDialog: document.getElementById("confirm-dialog"),
+  confirmText: document.getElementById("confirm-text"),
+  confirmYes: document.getElementById("confirm-yes"),
   settingsDialog: document.getElementById("settings-dialog"),
   settingsClose: document.getElementById("settings-close"),
   settingsForm: document.getElementById("settings-form"),
@@ -444,6 +447,10 @@ function renderBubble(bubble, room, player) {
 }
 
 let shownMaxHp = 0;
+// 이미 찍는 연출을 한 단어. 틀린 단어를 보여준 뒤 되돌아올 때 다시 찍지 않는다.
+let slammedTurn = "";
+let slipKey = 0;
+let slipUntil = 0;
 function setHp(hp, maxHp, delay = 0) {
   clearTimeout(hpTimer);
   hpTimer = setTimeout(() => {
@@ -729,6 +736,7 @@ function missSentence({ uid, code }) {
     wrong_start: `${name}님이 이어지지 않는 단어를 썼어요`,
     already_used: `${name}님이 이미 나온 단어를 썼어요`,
     not_in_dictionary: `${name}님이 사전에 없는 단어를 썼어요`,
+    one_shot: `${name}님이 한방단어를 썼어요`,
     forfeit: `${name}님이 이번 판을 포기했어요`,
     word_limit: "단어 1,000개를 모두 이었어요",
     mixed_off: `${name}님이 영어나 숫자를 썼어요`,
@@ -766,8 +774,20 @@ function renderPlaying(room) {
     speakerUntil = performance.now() + holdMs;
     setTimeout(renderRoom, holdMs + 20);
   }
+  const slip = room.slip?.turnSequence === room.turnSequence && !finale ? room.slip : null;
+  if (slip && slip.atMs !== slipKey) {
+    slipKey = slip.atMs;
+    // 도중에 들어온 화면에는 지나간 오답을 보여주지 않는다.
+    if (serverNow() - slip.atMs < 3_000) {
+      const holdMs = letterGap(slip.word.length) * slip.word.length + 700;
+      slipUntil = performance.now() + holdMs;
+      setTimeout(renderRoom, holdMs + 20);
+    }
+  }
+  const slipping = Boolean(slip) && performance.now() < slipUntil;
   if (!coop) renderTurnFace(room);
   if (countdown > 0) setWordDisplay(String(Math.min(3, Math.ceil(countdown / 1000))), "count");
+  else if (slipping) setWordDisplay(slip.word, "wrong", { key: `slip${slip.atMs}`, slam: true, points: slip.points });
   else if (pausing && event.kind === "miss") {
     setWordDisplay(event.word || failureLabel(event.code), "wrong", { key: room.turnSequence, slam: true });
   } else if ((pausing || finale) && (event.kind === "stuck" || event.stuck)) setWordDisplay(event.word, "plain", { key: "stuck" });
@@ -778,11 +798,12 @@ function renderPlaying(room) {
   else {
     setWordDisplay(room.lastWord || "", "next", {
       key: wordTurn,
-      slam: !isPrompt,
+      slam: !isPrompt && slammedTurn !== wordTurn,
       // 협동전의 숫자는 초인공지능이 맞을 때 뜬다.
       points: coop ? 0 : room.wordPoints?.at(-1),
       byBot: event.uid === BOT_UID,
     });
+    slammedTurn = wordTurn;
   }
   if (coop) renderBattle(room);
   renderHistory(countdown > 0 ? null : pausing ? { ...room, usedWords: room.usedWords.slice(0, -1) } : room);
@@ -793,6 +814,7 @@ function renderPlaying(room) {
   if (countdown > 0) elements.turnMessage.textContent = `곧 시작! 첫 순서는 ${myTurn ? "나" : turnName}`;
   else if (pausing) elements.turnMessage.textContent = event.kind === "miss" ? missSentence(event)
     : event.kind === "stage" ? `${room.coop.stage - 1}단계를 쓰러뜨렸어요!` : "초인공지능이 막혔어요!";
+  else if (slipping && !myTurn) elements.turnMessage.textContent = missSentence(slip);
   else elements.turnMessage.textContent = `${isPrompt ? "제시어 · " : ""}${whose}${finale ? "" : hint}`;
   const talking = mode === "duo" && !myTurn && !finale;
   setInputState({ open: mode !== "watch", talking, canSubmit: talking || (myTurn && countdown <= 0 && !pausing) });
@@ -987,6 +1009,8 @@ function resetRoomState() {
   wordKey = "";
   speakerKey = "";
   speakerUntil = 0;
+  slammedTurn = "";
+  slipUntil = 0;
   battleKey = null;
   bossDownUntil = 0;
   finaleUntil = 0;
@@ -999,6 +1023,7 @@ function resetRoomState() {
   elements.wordInput.value = "";
   elements.chatInput.value = "";
   elements.settingsDialog.close();
+  elements.confirmDialog.close();
   showFeedback("");
 }
 
@@ -1154,6 +1179,7 @@ function applyRoom(room) {
     // 판이 바뀌면 지난 판에 쓰다 만 글자를 지운다.
     if (previous && previous.roundNumber !== room.roundNumber) elements.wordInput.value = "";
   }
+  if (room.status !== "playing") elements.confirmDialog.close();
   if (previous?.turnSequence !== room.turnSequence) nextTimeoutClaimAt = 0;
   // 결과는 결과 화면이 알려주므로 지난 안내 문구는 치운다.
   if (previous && previous.status !== room.status) showFeedback("");
@@ -1304,7 +1330,6 @@ function scheduleBot() {
   }, waitMs);
 }
 
-// 틀린 까닭만 알리고 입력창은 비워 둔다. 바로 다음 단어를 칠 수 있다.
 function rejectWord(message) {
   showFeedback(message, true, 2600);
   buzz();
@@ -1352,7 +1377,8 @@ async function sendWord(word) {
   renderRoom();
   try {
     const { data } = await callRoom("submit", { word, turnSequence: currentRoom.turnSequence });
-    if (data?.retry) rejectWord(`${data.word}: ${data.message}`);
+    // 틀린 단어는 방 상태로 돌아와 X표와 함께 찍힌다. 여기서는 까닭만 알린다.
+    if (data?.retry) showFeedback(data.message, true, 2600);
   } catch (error) {
     // 틀린 게 아니라 보내지 못한 것이므로 쓴 단어를 돌려준다.
     if (!elements.wordInput.value) elements.wordInput.value = word;
@@ -1379,9 +1405,37 @@ async function claimTimeout() {
   if (currentRoom?.turnSequence === sequence) nextTimeoutClaimAt = Date.now() + retryAfterMs;
 }
 
+// 브라우저 기본 창 대신 게임 화면에 맞춘 확인 창. 묻는 동안에도 게임은 계속 흐른다.
+function askConfirm(text, yesLabel) {
+  const dialog = elements.confirmDialog;
+  elements.confirmText.textContent = text;
+  elements.confirmYes.textContent = yesLabel;
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => {
+      const yes = dialog.returnValue === "yes";
+      if (!yes && currentRoom?.status === "playing") focusInput();
+      resolve(yes);
+    }, { once: true });
+  });
+}
+
+async function confirmLeave() {
+  // 묻는 중에 뒤로 가기를 또 누르면 창만 닫는다.
+  if (elements.confirmDialog.open) { elements.confirmDialog.close(); return; }
+  if (!await askConfirm("게임 중에 나가면 져요.\n나갈까요?", "나가기") || screen !== "room") return;
+  leaveRoom();
+  if (history.state?.kkungkungtta) {
+    ignoreNextPop = true;
+    history.back();
+  }
+}
+
 async function forfeitRound() {
   if (!currentRoom || currentRoom.status !== "playing" || actionPending) return;
-  if (!window.confirm("이번 판을 포기할까요?")) return;
+  if (!await askConfirm("이번 판을 포기할까요?", "포기하기")) return;
+  if (currentRoom?.status !== "playing") return;
   actionPending = true;
   renderRoom();
   try { await callRoom("forfeit"); }
@@ -1520,16 +1574,17 @@ window.addEventListener("popstate", () => {
   if (ignoreNextPop) { ignoreNextPop = false; return; }
   if (screen === "setup" || screen === "ranking") { goToTitle(); return; }
   if (screen !== "room") return;
-  if (mode !== "watch" && currentRoom?.status === "playing" && !window.confirm("게임 중에 나가면 져요. 나갈까요?")) {
+  if (mode !== "watch" && currentRoom?.status === "playing") {
     history.pushState({ kkungkungtta: true }, "");
+    void confirmLeave();
     return;
   }
   if (entering) goToTitle();
   else leaveRoom();
 });
-elements.settingsDialog.addEventListener("click", (event) => {
-  if (event.target === elements.settingsDialog) elements.settingsDialog.close();
-});
+[elements.settingsDialog, elements.confirmDialog].forEach((dialog) => dialog.addEventListener("click", (event) => {
+  if (event.target === dialog) dialog.close();
+}));
 
 window.addEventListener("online", () => { setBanner(""); void touchPresence(); });
 window.addEventListener("offline", () => setBanner("인터넷 연결이 끊겼어요. 입력하지 말고 연결이 돌아올 때까지 기다려주세요."));

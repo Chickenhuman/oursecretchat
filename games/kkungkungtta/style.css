@@ -262,6 +262,13 @@ main > * { flex: none; }
 .switch-field input { flex: none; width: 28px; height: 28px; accent-color: var(--red); }
 .speed-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .settings-dialog .primary-button { width: 100%; }
+.confirm-dialog { width: min(calc(100% - 40px), 340px); }
+.confirm-dialog form { padding: 26px 18px 18px; text-align: center; }
+.confirm-dialog strong { display: block; margin-bottom: 22px; font-size: 27px; line-height: 1.25; white-space: pre-line; }
+.confirm-dialog form div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.confirm-dialog button { height: 54px; padding: 0; font-size: 24px; }
+.confirm-dialog[open] { animation: confirm-in .18s ease-out; }
+@keyframes confirm-in { from { transform: scale(.85) rotate(-2deg); opacity: 0; } }
 
 /* 초인공지능: 공책이 타고 남은 폐허 */
 [data-theme="doom"] {

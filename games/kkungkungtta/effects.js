@@ -84,7 +84,7 @@ export function popText(layer, { x, y }, text, size, delay) {
   ], { duration: 950, delay, easing: "ease-out" }).finished.finally(() => label.remove());
 }
 
-// 칸에 글자를 타다닥 찍고 마지막에 크게 때린다. wrong이면 X표와 함께 떨어지는 소리를 낸다.
+// 칸에 글자를 타다닥 찍고 마지막에 크게 때린다. wrong이면 X표와 함께 떨어지는 소리를 내고 points만큼 깎인다.
 export function slamWord({ word, layer, shell, points = 0, wrong = false }) {
   const cells = [...word.querySelectorAll("span")];
   const count = cells.length;
@@ -118,12 +118,12 @@ export function slamWord({ word, layer, shell, points = 0, wrong = false }) {
   shake(shell, wrong ? 14 : 3 + power * 1.5, finish);
   splash(layer, center, wrong ? 0 : 6 + power * 4, power, finish);
   if (points > 0) {
-    popText(layer, { x: center.x, y: box.top + 8 }, `+${points.toLocaleString()}`, Math.min(76, 34 + power * 4), finish);
+    popText(layer, { x: center.x, y: box.top + 8 }, wrong ? `-${points.toLocaleString()}점` : `+${points.toLocaleString()}`, wrong ? 40 : Math.min(76, 34 + power * 4), finish);
   }
   setTimeout(() => navigator.vibrate?.(wrong ? [60, 40, 120] : 12 + power * 5), finish);
 }
 
-// 틀린 단어를 냈지만 다시 낼 수 있을 때
+// 단어를 보내지 못했을 때
 export function buzz() {
   tone({ at: 0, from: 180, to: 110, length: 150, volume: 0.16, type: "sawtooth" });
   navigator.vibrate?.(40);
