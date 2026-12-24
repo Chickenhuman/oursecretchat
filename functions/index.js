@@ -16,6 +16,7 @@ const {
 const dictionary = require("./dictionary");
 const { BOT_NAMES, BOT_UID, pickBotWord, pickPromptWord } = require("./bot");
 const { addScore } = require("./ranking");
+const { STUCK_EXTRA, changeHp, hpChange, isWiped, loseLife, newCoop, turnAfter } = require("./coop");
 
 initializeApp();
 
@@ -31,6 +32,9 @@ const COUNTDOWN_MS = 3_500;
 const HANDOFF_MS = 700;
 // 카운트다운 뒤 제시어가 다 써질 때까지의 시간. 제한 시간에는 들어가지 않는다.
 const PROMPT_REVEAL_MS = 900;
+// 협동전에서 목숨을 잃거나 초인공지능이 막힌 장면을 보여준 뒤 새 제시어로 넘어간다.
+const COOP_PAUSE_MS = 1_800;
+const CHARACTERS = new Set(["cat", "dog", "rabbit", "bear", "chick", "dino"]);
 // 마감 직전에 보낸 단어가 네트워크 지연으로 늦게 도착해도 받아주는 시간.
 const LATE_SUBMIT_GRACE_MS = 1_000;
 // 시간 초과 확정은 늦게 도착할 수 있는 단어보다 더 기다린다.
@@ -146,6 +150,7 @@ async function requireApprovedUser(request) {
   }
   return {
     uid: request.auth.uid,
+    character: CHARACTERS.has(request.data?.character) ? request.data.character : "cat",
     name: sanitizeName(profile.data()?.chatAlias || request.data?.displayName || request.auth.token?.name),
   };
 }
@@ -161,6 +166,7 @@ function newRoom({ hostUid, players, settings, now }) {
     wordPoints: [],
     scores: {},
     soloRank: null,
+    coop: null,
     lastWord: "",
     requiredSyllable: "",
     turnUid: null,
@@ -289,7 +295,7 @@ exports.updateKungKungTtaSettings = onCall(callableOptions, (request) => withRoo
 function endRoundFields({ room, loserUid, code, message, now, word = "" }) {
   return {
     status: "ended",
-    winnerUid: nextPlayerUid(room.players, loserUid),
+    winnerUid: room.coop ? BOT_UID : nextPlayerUid(room.players, loserUid),
     loserUid,
     endReason: code,
     failureWord: word,
@@ -302,6 +308,67 @@ function endRoundFields({ room, loserUid, code, message, now, word = "" }) {
     lastResult: { kind: "failure", code, message, uid: loserUid, word, atMs: now },
     ...nowFields(now),
   };
+}
+
+// 새 제시어를 던지고 다음 사람에게 차례를 넘긴다. 협동전에서 단어가 끊겼을 때 쓴다.
+function newPromptFields({ room, coop, afterUid, now }) {
+  const settings = normalizeSettings(room.settings);
+  const promptWord = pickPromptWord({ settings, dictionary, usedWords: room.usedWords });
+  const promptLast = getLastSyllable(promptWord);
+  const turnNumber = (Number(room.turnNumber) || 1) + 1;
+  const turnDurationMs = getTurnDurationMs(settings, turnNumber);
+  const turnStartsAtMs = now + COOP_PAUSE_MS;
+  return {
+    coop,
+    usedWords: [...room.usedWords, promptWord],
+    wordPoints: [...room.wordPoints, 0],
+    lastWord: promptWord,
+    requiredSyllable: promptLast,
+    allowedStarts: getAllowedStarts(promptLast),
+    turnUid: turnAfter(room.players, coop, afterUid),
+    turnNumber,
+    turnSequence: (Number(room.turnSequence) || 0) + 1,
+    turnDurationMs,
+    turnStartsAtMs,
+    turnDeadlineMs: turnStartsAtMs + PROMPT_REVEAL_MS + turnDurationMs,
+    ...nowFields(now),
+  };
+}
+
+// 틀리거나 시간이 지났을 때의 변화. 대결은 바로 끝나고, 협동전은 목숨을 하나 잃는다.
+function missFields({ room, uid, code, message, now, word = "" }) {
+  if (!room.coop) return endRoundFields({ room, loserUid: uid, code, message, now, word });
+  const coop = loseLife(room.coop, uid);
+  if (isWiped(coop)) return { ...endRoundFields({ room, loserUid: uid, code, message, now, word }), coop };
+  return {
+    ...newPromptFields({ room, coop, afterUid: uid, now }),
+    lastResult: { kind: "miss", code, message, uid, word, atMs: now },
+  };
+}
+
+function coopWinFields({ room, now }) {
+  return {
+    status: "ended",
+    winnerUid: null,
+    loserUid: BOT_UID,
+    endReason: "hp_zero",
+    failureWord: "",
+    turnUid: null,
+    turnStartsAtMs: null,
+    turnDeadlineMs: null,
+    turnSequence: (Number(room.turnSequence) || 0) + 1,
+    readyAtMs: {},
+    ...nowFields(now),
+  };
+}
+
+// 초인공지능이 단어를 잇지 못하면 막아버린 단어의 피해를 더 받는다.
+function stuckFields({ room, now }) {
+  const damage = Math.abs(Number(room.wordPoints.at(-1)) || 0) * STUCK_EXTRA;
+  const coop = changeHp(room.coop, -damage);
+  const lastResult = { kind: "stuck", uid: room.lastResult?.uid || null, word: room.lastWord, points: damage, atMs: now };
+  if (coop.hp <= 0) return { ...coopWinFields({ room, now }), coop, lastResult };
+  return { ...newPromptFields({ room, coop, afterUid: BOT_UID, now }), lastResult };
 }
 
 // 게임 시작을 누르거나 취소한다. 두 사람이 모두 누른 순간 3-2-1 카운트다운과 함께 판이 시작된다.
@@ -341,6 +408,7 @@ exports.startKungKungTta = onCall({ ...callableOptions, memory: "512MiB" }, (req
     wordPoints: [0],
     scores: Object.fromEntries(room.players.map((player) => [player.uid, 0])),
     soloRank: null,
+    coop: !isSolo(request) && settings.gameType === "coop" ? newCoop(room.players) : null,
     lastWord: promptWord,
     requiredSyllable: promptLast,
     allowedStarts: getAllowedStarts(promptLast),
@@ -376,8 +444,8 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
   }
 
   return withRoom(request, ({ room, uid: callerUid, update }) => {
-    // 혼자하기에서는 화면이 봇의 차례를 진행시키고, 단어는 서버가 고른다.
-    const botTurn = isSolo(request) && request.data?.bot === true;
+    // 혼자하기와 협동전에서는 화면이 봇의 차례를 진행시키고, 단어는 서버가 고른다.
+    const botTurn = (isSolo(request) || Boolean(room.coop)) && request.data?.bot === true;
     const uid = botTurn ? BOT_UID : callerUid;
     if (room.status !== "playing") throw gameError("failed-precondition", "진행 중인 게임이 아니에요.");
     if (room.turnUid !== uid) throw gameError("permission-denied", "지금은 상대방 차례예요.");
@@ -392,12 +460,20 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
       throw gameError("failed-precondition", "아직 시작 전이에요.");
     }
     const settings = normalizeSettings(room.settings);
-    const submitted = botTurn ? pickBotWord({ room, settings, dictionary }) : request.data?.word;
+    const submitted = botTurn ? pickBotWord({
+      room,
+      settings: room.coop ? { ...settings, botLevel: "hard" } : settings,
+      dictionary,
+    }) : request.data?.word;
     const late = receivedAtMs > Number(room.turnDeadlineMs || 0) + LATE_SUBMIT_GRACE_MS;
+    if (botTurn && !submitted && room.coop) {
+      update(stuckFields({ room, now: receivedAtMs }));
+      return { accepted: false, code: "stuck", serverNowMs: Date.now() };
+    }
     if (botTurn ? !submitted : late) {
       const message = FAILURE_MESSAGES.timeout;
-      update(endRoundFields({ room, loserUid: uid, code: "timeout", message, now: receivedAtMs }));
-      return { accepted: false, ended: true, code: "timeout", message, serverNowMs: Date.now() };
+      update(missFields({ room, uid, code: "timeout", message, now: receivedAtMs }));
+      return { accepted: false, ended: !room.coop, code: "timeout", message, serverNowMs: Date.now() };
     }
 
     const verdict = judgeWord({
@@ -406,6 +482,7 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
       usedWords: room.usedWords,
       wordLength: settings.wordLength,
       allowProperNouns: settings.allowProperNouns,
+      allowMixed: settings.allowMixed,
       turnNumber,
       dictionary,
     });
@@ -414,8 +491,8 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
       const now = Date.now();
       // 빈 칸과 첫 턴 한방단어는 틀린 단어가 아니므로 다시 내게 한다. 나머지는 바로 패배다.
       if (RETRYABLE_CODES.has(code)) return { accepted: false, retry: true, code, word, message, serverNowMs: now };
-      update(endRoundFields({ room, loserUid: uid, code, message, now, word }));
-      return { accepted: false, ended: true, code, word, message, serverNowMs: now };
+      update(missFields({ room, uid, code, message, now, word }));
+      return { accepted: false, ended: !room.coop, code, word, message, serverNowMs: now };
     }
 
     const { word } = verdict;
@@ -426,10 +503,14 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
       remainingMs: Number(room.turnDeadlineMs) - receivedAtMs,
       durationMs: Number(room.turnDurationMs),
     });
+    // 협동전의 wordPoints에는 점수 대신 체력 변화(피해는 음수)를 적는다.
+    const change = room.coop ? hpChange(uid, points) : points;
+    const coop = room.coop ? changeHp(room.coop, change) : null;
     const wordFields = {
+      coop,
       usedWords,
-      wordPoints: [...(room.wordPoints || []), points],
-      scores: { ...(room.scores || {}), [uid]: (Number(room.scores?.[uid]) || 0) + points },
+      wordPoints: [...(room.wordPoints || []), change],
+      scores: { ...(room.scores || {}), [uid]: (Number(room.scores?.[uid]) || 0) + Math.abs(change) },
       lastWord: word,
       requiredSyllable: getLastSyllable(word),
       allowedStarts: getAllowedStarts(getLastSyllable(word)),
@@ -437,6 +518,12 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
       pendingSubmission: FieldValue.delete(),
       ...nowFields(now),
     };
+
+    const accepted = { kind: "accepted", uid, word, points: Math.abs(change), atMs: now };
+    if (coop?.hp <= 0) {
+      update({ ...wordFields, ...coopWinFields({ room, now }), lastResult: accepted });
+      return { accepted: true, ended: true, points, serverNowMs: now };
+    }
 
     if (usedWords.length >= MAX_WORDS_PER_ROUND) {
       update({
@@ -459,27 +546,30 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
     const turnStartsAtMs = now + HANDOFF_MS;
     update({
       ...wordFields,
-      turnUid: nextPlayerUid(room.players, uid),
+      turnUid: coop ? turnAfter(room.players, coop, uid) : nextPlayerUid(room.players, uid),
       turnNumber: nextTurnNumber,
       turnDurationMs,
       turnStartsAtMs,
       turnDeadlineMs: turnStartsAtMs + turnDurationMs,
-      lastResult: { kind: "accepted", message: "좋아요! 다음 차례로 넘어갑니다.", uid, word, points, atMs: now },
+      lastResult: accepted,
     });
     return { accepted: true, points, serverNowMs: now };
   });
 });
 
-exports.claimKungKungTtaTimeout = onCall(callableOptions, (request) => withRoom(request, ({ room, update }) => {
+exports.claimKungKungTtaTimeout = onCall({ ...callableOptions, memory: "512MiB" }, (request) => withRoom(request, ({ room, update }) => {
   const now = Date.now();
   if (room.status !== "playing") return { timedOut: false, serverNowMs: now };
+
+  // 초인공지능의 차례는 제출 요청이 진행시킨다.
+  if (room.coop && room.turnUid === BOT_UID) return { timedOut: false, serverNowMs: now };
 
   const claimableAtMs = Number(room.turnDeadlineMs || 0) + TIMEOUT_CLAIM_GRACE_MS;
   if (now < claimableAtMs) {
     return { timedOut: false, retryAfterMs: claimableAtMs - now, serverNowMs: now };
   }
 
-  update(endRoundFields({ room, loserUid: room.turnUid, code: "timeout", message: FAILURE_MESSAGES.timeout, now }));
+  update(missFields({ room, uid: room.turnUid, code: "timeout", message: FAILURE_MESSAGES.timeout, now }));
   return { timedOut: true, serverNowMs: now };
 }));
 

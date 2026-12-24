@@ -8,7 +8,7 @@ const EYES = '<path class="eye" d="M50 78L90 90Q88 101 74 100Q56 97 50 78Z"/><pa
 const robot = document.createElement("div");
 robot.className = "robot";
 robot.setAttribute("aria-hidden", "true");
-robot.innerHTML = `<svg viewBox="0 0 200 176">
+const ROBOT_SVG = `<svg viewBox="0 0 200 176">
   <defs><radialGradient id="eye-glow"><stop offset="0" stop-color="#ff3a1c" stop-opacity=".95"/><stop offset="1" stop-color="#ff3a1c" stop-opacity="0"/></radialGradient></defs>
   <g class="cables"><path d="M58 32C40 20 34 8 12 12"/><path d="M48 46C28 38 20 30 2 40"/><path d="M142 32C158 18 170 10 184 2"/><path d="M152 46C172 40 176 26 198 34"/></g>
   <g class="jaw"><path fill="#3a322f" d="M54 122H146L137 158Q100 176 63 158Z"/><path fill="#120c0b" d="M64 124H136L131 143Q100 151 69 143Z"/><path fill="#a8988a" d="M70 141L72 130H80V145ZM84 146V132H93V148ZM97 148V132H106V148ZM110 147V132H118V145ZM122 144V130H129L130 141Z"/></g>
@@ -25,6 +25,7 @@ robot.innerHTML = `<svg viewBox="0 0 200 176">
   <g class="eyes">${EYES}<g class="pupils"><ellipse cx="73" cy="92" rx="7" ry="3.6"/><ellipse cx="127" cy="92" rx="7" ry="3.6"/></g></g>
   <path fill="#6d6059" d="M36 62L96 80V90L38 74ZM164 62L104 80V90L162 74Z"/>
 </svg>`;
+robot.innerHTML = ROBOT_SVG;
 
 let doomed = false;
 let burning = null;
@@ -37,6 +38,15 @@ export function isDoomed() {
 export function placeRobot(slot, mood) {
   if (robot.parentElement !== slot) slot.appendChild(robot);
   robot.dataset.mood = mood;
+}
+
+// 봇 차례가 아닐 때 그 자리를 비운다.
+export function clearRobot(slot) {
+  if (robot.parentElement === slot) robot.remove();
+}
+
+export function robotIcon() {
+  return ROBOT_SVG;
 }
 
 function paint(on) {
@@ -93,14 +103,25 @@ export function setDoom(on, layer) {
   burning = () => clearTimeout(wait);
 }
 
-function beam(layer, from, to, delay) {
+function beam(layer, from, to, delay, duration = 170) {
   const ray = document.createElement("s");
   const length = Math.hypot(to.x - from.x, to.y - from.y);
   const angle = Math.atan2(to.y - from.y, to.x - from.x);
   ray.style.cssText = `left:${from.x}px;top:${from.y - 3}px;width:${length}px;transform:rotate(${angle}rad)`;
   layer.appendChild(ray);
-  ray.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 170, delay, fill: "both" })
+  ray.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration, delay, fill: "both" })
     .finished.finally(() => ray.remove());
+}
+
+function eyeCenters() {
+  return [...robot.querySelectorAll(".eye")].map((node) => {
+    const box = node.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+}
+
+export function eyeBeams(target, layer, delay, duration) {
+  if (robot.isConnected) eyeCenters().forEach((eye) => beam(layer, eye, target, delay, duration));
 }
 
 // 봇이 단어를 뱉을 때 글자마다 눈이 번쩍이고 광선이 그 칸에 글자를 새긴다.
@@ -114,7 +135,7 @@ export function fireEyes(word, layer) {
   };
   cells.forEach((_, index) => tone({ at: index * gap, from: 1_500 - index * 60, to: 180, length: 90, volume: 0.07, type: "sawtooth" }));
   if (reducedMotion.matches) return;
-  const eyes = [...robot.querySelectorAll(".eye")].map(center);
+  const eyes = eyeCenters();
   const strength = Math.min(1, 0.35 + cells.length * 0.09);
   cells.forEach((cell, index) => {
     const delay = index * gap;

@@ -1,6 +1,6 @@
 "use strict";
 
-const { getAllowedStarts, getLastSyllable } = require("./gameEngine");
+const { getAllowedStarts, getLastSyllable, hasMixed } = require("./gameEngine");
 
 const BOT_UID = "bot";
 const BOT_NAMES = { easy: "초보봇", hard: "초인공지능" };
@@ -21,7 +21,7 @@ function pickRandom(items, random) {
 
 // 봇이 낼 단어를 고른다. 이을 단어가 없으면 빈 문자열을 돌려준다.
 function pickBotWord({ room, settings, dictionary, random = Math.random }) {
-  const { wordLength, allowProperNouns, botLevel } = settings;
+  const { wordLength, allowProperNouns, allowMixed, botLevel } = settings;
   const used = new Set(room.usedWords || []);
   const starts = getAllowedStarts(getLastSyllable(room.lastWord));
   const maxLength = botLevel === "hard" ? Infinity : FREE_LENGTH_LIMIT;
@@ -29,9 +29,13 @@ function pickBotWord({ room, settings, dictionary, random = Math.random }) {
     (wordLength ? word.length === wordLength : word.length <= maxLength)
     && (!starts.length || starts.includes(word[0]))
     && !used.has(word)
+    && (allowMixed !== false || !hasMixed(word))
   ));
 
   let candidates = findIn("words");
+  // 사전의 동사와 형용사는 모두 "~다"로 끝나 문장처럼 보이므로, 다른 단어가 없을 때만 낸다.
+  const withoutVerbs = candidates.filter((word) => !word.endsWith("다"));
+  if (withoutVerbs.length) candidates = withoutVerbs;
   // 초인공지능은 국어사전에 이을 단어가 없으면 고유명사까지 뒤진다.
   if (!candidates.length && botLevel === "hard" && allowProperNouns) candidates = findIn("titles");
   if (!candidates.length) return "";
@@ -52,11 +56,12 @@ function pickBotWord({ room, settings, dictionary, random = Math.random }) {
 }
 
 // 판을 여는 제시어. 국어사전 단어 중 이어가기 쉬운 것만 고른다.
-function pickPromptWord({ settings, dictionary, random = Math.random }) {
+function pickPromptWord({ settings, dictionary, usedWords = [], random = Math.random }) {
   const { wordLength } = settings;
   const candidates = [...dictionary.load("words").words].filter((word) => (
     (wordLength ? word.length === wordLength : word.length <= FREE_LENGTH_LIMIT)
     && !word.endsWith("다")
+    && !usedWords.includes(word)
     && continuations(word, wordLength, dictionary, false) >= PROMPT_CONTINUATIONS
   ));
   return pickRandom(candidates, random);

@@ -11,7 +11,9 @@ import {
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
 import { firebaseConfig } from "../../scripts/chat/config.js";
 import { isSoundOn, letterGap, slamWord, tick, toggleSound, unlockSound } from "./effects.js";
-import { fireEyes, isDoomed, placeRobot, setDoom } from "./doom.js";
+import { clearRobot, fireEyes, isDoomed, placeRobot, robotIcon, setDoom } from "./doom.js";
+import { attack, heal, speak, strike } from "./battle.js";
+import { CHARACTERS, faceSvg, setFace } from "./characters.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -30,6 +32,8 @@ const callables = {
 const DEFAULT_SETTINGS = {
   wordLength: 3,
   allowProperNouns: true,
+  allowMixed: true,
+  gameType: "versus",
   botLevel: "hard",
   baseTurnSeconds: 12,
   speedUpEnabled: true,
@@ -45,6 +49,11 @@ const READY_FRESH_MS = 45_000;
 // 서버의 ROOM_ALIVE_MS와 같아야 한다.
 const ROOM_ALIVE_MS = 10 * 60 * 1000;
 const BOT_UID = "bot";
+const CHARACTER_KEY = "kkungkungtta_character";
+const COOP_LIVES = 3;
+const COOP_HP = 3000;
+// 캐릭터 말풍선이 떠 있는 시간
+const SAY_MS = 10_000;
 
 const elements = {
   shell: document.getElementById("app-shell"),
@@ -54,6 +63,22 @@ const elements = {
   rankingScreen: document.getElementById("ranking-screen"),
   rankingList: document.getElementById("ranking-list"),
   resultScore: document.getElementById("result-score"),
+  typePicker: document.getElementById("type-picker"),
+  typeField: document.getElementById("type-field"),
+  gameType: document.getElementById("game-type"),
+  mixedField: document.getElementById("mixed-field"),
+  allowMixed: document.getElementById("allow-mixed"),
+  characterButton: document.getElementById("character-button"),
+  characterFace: document.getElementById("character-face"),
+  characterDialog: document.getElementById("character-dialog"),
+  characterList: document.getElementById("character-list"),
+  battle: document.getElementById("battle"),
+  bossRobot: document.getElementById("boss-robot"),
+  bossBar: document.querySelector(".boss-bar"),
+  hpFill: document.getElementById("hp-fill"),
+  hpValue: document.getElementById("hp-value"),
+  turnOrder: document.getElementById("turn-order"),
+  heroes: [document.getElementById("hero-0"), document.getElementById("hero-1")],
   botPicker: document.getElementById("bot-picker"),
   setupRobot: document.getElementById("setup-robot"),
   gameRobot: document.getElementById("game-robot"),
@@ -118,8 +143,19 @@ let insideRoom = false;
 // 입장 응답보다 오래된 방 상태는 무시한다.
 let minRoomStampMs = 0;
 let soloUnsubscribe = null;
-// 혼자하기 설정에서 고른 난이도. 고르기 전에는 비어 있다.
-let pickedBot = "";
+// 설정 첫 화면에서 고른 난이도나 게임 방식. 고르기 전에는 비어 있다.
+let picked = "";
+let myCharacter = readCharacter();
+// 단어를 낸 사람의 얼굴은 글자가 다 찍힐 때까지 자리를 지킨다.
+let speakerUid = null;
+let speakerUntil = 0;
+let speakerKey = "";
+let myTurnSince = 0;
+// 마지막으로 연출한 협동전 장면과, 마지막 일격을 보여주는 동안의 시각
+let battleKey = null;
+let finaleUntil = 0;
+let hpTimer = null;
+let wasPausing = false;
 let botTimer = null;
 let botSequence = null;
 let titleNoticeText = "";
@@ -142,6 +178,11 @@ let rankingUnsubscribe = null;
 let rankingBoards = null;
 let rankingBot = "hard";
 let feedbackTimer = null;
+
+function readCharacter() {
+  const saved = localStorage.getItem(CHARACTER_KEY);
+  return CHARACTERS[saved] ? saved : "cat";
+}
 
 function serverNow() {
   return Date.now() + serverOffsetMs;
@@ -198,6 +239,8 @@ function parseSettings(value) {
     wordLength: Number(value?.wordLength ?? DEFAULT_SETTINGS.wordLength),
     baseTurnSeconds: Number(value?.baseTurnSeconds ?? DEFAULT_SETTINGS.baseTurnSeconds),
     allowProperNouns: value?.allowProperNouns !== false,
+    allowMixed: value?.allowMixed !== false,
+    gameType: value?.gameType === "coop" ? "coop" : "versus",
     botLevel: value?.botLevel === "easy" ? "easy" : "hard",
     speedUpEnabled: value?.speedUpEnabled !== false,
     speedUpEvery: Number(value?.speedUpEvery ?? DEFAULT_SETTINGS.speedUpEvery),
@@ -216,6 +259,8 @@ function readSettingsForm() {
     wordLength: elements.wordLength.value,
     baseTurnSeconds: elements.baseTurnSeconds.value,
     allowProperNouns: elements.allowProperNouns.checked,
+    allowMixed: elements.allowMixed.checked,
+    gameType: elements.gameType.value,
     botLevel: elements.botLevel.value,
     speedUpEnabled: elements.speedUpEnabled.checked,
     speedUpEvery: elements.speedUpEvery.value,
@@ -231,6 +276,10 @@ function fillSettingsForm(settingsInput) {
   elements.allowProperNouns.checked = settings.allowProperNouns;
   elements.botLevel.value = settings.botLevel;
   elements.botField.hidden = mode !== "solo";
+  elements.allowMixed.checked = settings.allowMixed;
+  elements.mixedField.hidden = !settings.allowProperNouns;
+  elements.gameType.value = settings.gameType;
+  elements.typeField.hidden = mode !== "duo";
   elements.speedUpEnabled.checked = settings.speedUpEnabled;
   elements.speedUpEvery.value = String(settings.speedUpEvery);
   elements.speedUpSeconds.value = String(settings.speedUpSeconds);
@@ -244,7 +293,9 @@ function formatRules(settingsInput) {
   const length = settings.wordLength === 0 ? "글자 수 자유" : `${settings.wordLength}글자`;
   const shrinks = settings.speedUpEnabled && settings.minTurnSeconds < settings.baseTurnSeconds;
   const time = shrinks ? `${settings.baseTurnSeconds}초→${settings.minTurnSeconds}초` : `${settings.baseTurnSeconds}초`;
-  return `${length} · ${time} · 고유명사 ${settings.allowProperNouns ? "O" : "X"}`;
+  // 영어와 숫자가 든 단어는 고유명사 목록에만 있다.
+  const mixed = settings.allowProperNouns ? ` · 영숫자 ${settings.allowMixed ? "O" : "X"}` : "";
+  return `${length} · ${time} · 고유명사 ${settings.allowProperNouns ? "O" : "X"}${mixed}`;
 }
 
 function toMillis(value) {
@@ -252,7 +303,23 @@ function toMillis(value) {
   return Number(value || 0);
 }
 
+function isCoop(room = currentRoom) {
+  return mode === "duo" && parseSettings(room?.settings).gameType === "coop";
+}
+
+// 협동전에서 단어가 끊긴 장면을 보여주는 중인지
+function isPausing(room) {
+  return room?.status === "playing" && ["miss", "stuck"].includes(room.lastResult?.kind)
+    && serverNow() < Number(room.turnStartsAtMs || 0);
+}
+
+// 마지막 일격은 결과 화면보다 먼저 보여준다.
+function viewStatus(room) {
+  return room.status === "ended" && performance.now() < finaleUntil ? "playing" : room.status;
+}
+
 function playerFor(uid) {
+  if (uid === BOT_UID && isCoop()) return { uid, name: "초인공지능" };
   return currentRoom?.players?.find((player) => player.uid === uid) || null;
 }
 
@@ -287,6 +354,134 @@ function formatPoints(points) {
   return `${(Number(points) || 0).toLocaleString()}점`;
 }
 
+function isHardBot(uid) {
+  return uid === BOT_UID && (isCoop() || parseSettings(currentRoom?.settings).botLevel === "hard");
+}
+
+function characterOf(uid) {
+  return uid === BOT_UID ? "bot" : playerFor(uid)?.character || "cat";
+}
+
+// 가운데 자리에는 지금 차례인 사람의 캐릭터가 선다.
+function renderTurnFace(room) {
+  const speaking = performance.now() < speakerUntil;
+  const uid = room.status === "playing"
+    ? (speaking ? speakerUid : room.turnUid)
+    : mode === "solo" ? BOT_UID : currentUser.uid;
+  if (isHardBot(uid)) {
+    setFace(elements.gameRobot, "");
+    placeRobot(elements.gameRobot, room.status === "playing" && room.turnUid === BOT_UID ? "think" : "idle");
+  } else {
+    clearRobot(elements.gameRobot);
+    setFace(elements.gameRobot, characterOf(uid));
+  }
+}
+
+function sayingOf(uid) {
+  const say = presenceByUid.get(uid)?.gameSay;
+  const age = serverNow() - Number(say?.atMs || 0);
+  return say?.text && age < SAY_MS ? String(say.text).slice(0, 20) : "";
+}
+
+function setHp(hp, maxHp, delay = 0) {
+  clearTimeout(hpTimer);
+  hpTimer = setTimeout(() => {
+    elements.hpValue.textContent = hp.toLocaleString();
+    elements.hpFill.style.width = `${(hp / Math.max(maxHp, hp, 1)) * 100}%`;
+    elements.battle.classList.toggle("overcharged", hp > maxHp);
+  }, delay);
+}
+
+// 협동전 화면의 왼쪽은 늘 나, 오른쪽은 상대다.
+function battleTeam(room) {
+  return [myPlayer(room), partnerOf(room)];
+}
+
+function heroOf(uid) {
+  return elements.heroes[uid === currentUser.uid ? 0 : 1];
+}
+
+function renderBattle(room) {
+  const playing = room.status !== "waiting" && Boolean(room.coop);
+  const myTurn = room.turnUid === currentUser.uid;
+  battleTeam(room).forEach((player, index) => {
+    const hero = elements.heroes[index];
+    const lives = playing && player ? Number(room.coop.lives?.[player.uid]) || 0 : COOP_LIVES;
+    const active = playing && Boolean(player) && room.turnUid === player.uid;
+    hero.classList.toggle("active", active);
+    hero.classList.toggle("fallen", lives <= 0);
+    setFace(hero.querySelector(".hero-face"), player && !player.left ? characterOf(player.uid) : "");
+    hero.querySelector(".hero-name").textContent = player?.name || "?";
+    const hearts = hero.querySelector(".hearts");
+    let note = "";
+    if (!playing && player) note = player.left ? "나갔어요" : isReady(room, player.uid) ? "시작 눌렀어요" : "";
+    const key = note || `lives${lives}`;
+    if (hearts.dataset.key !== key) {
+      hearts.dataset.key = key;
+      if (note) hearts.textContent = note;
+      else {
+        hearts.innerHTML = Array.from({ length: COOP_LIVES }, (_, heart) => (
+          `<svg class="${heart < lives ? "" : "lost"}" aria-hidden="true" viewBox="0 0 32 30"><path d="M16 27C3 18 2 10 5 6Q11 0 16 8Q21 0 27 6C30 10 29 18 16 27Z"/></svg>`
+        )).join("");
+        hearts.setAttribute("aria-label", `목숨 ${lives}개`);
+      }
+    }
+    const bubble = hero.querySelector(".bubble");
+    const text = player ? sayingOf(player.uid) : "";
+    bubble.textContent = text;
+    bubble.hidden = !text;
+    // 내 차례에는 상대가 띄운 글자를 그대로 낼 수 있다.
+    bubble.disabled = !(index === 1 && myTurn);
+  });
+  placeRobot(elements.bossRobot, room.turnUid === BOT_UID && !isPausing(room) ? "think" : "idle");
+
+  const order = [...room.players.map((player) => player.uid), BOT_UID];
+  const orderKey = order.map((uid) => `${uid}${characterOf(uid)}${uid === BOT_UID || !playing || room.coop.lives?.[uid] > 0}`).join();
+  if (elements.turnOrder.dataset.key !== orderKey) {
+    elements.turnOrder.dataset.key = orderKey;
+    elements.turnOrder.innerHTML = order.map((uid) => (
+      `<span data-uid="${uid === BOT_UID ? "bot" : uid === currentUser.uid ? "me" : "partner"}" class="${uid !== BOT_UID && playing && !(room.coop.lives?.[uid] > 0) ? "out" : ""}">${uid === BOT_UID ? robotIcon() : faceSvg(characterOf(uid))}</span>`
+    )).join('<i aria-hidden="true">›</i>');
+  }
+  const turn = !playing ? "" : room.turnUid === BOT_UID ? "bot" : myTurn ? "me" : room.turnUid ? "partner" : "";
+  elements.turnOrder.querySelectorAll("span").forEach((face) => face.classList.toggle("now", face.dataset.uid === turn));
+  playBattle(room);
+}
+
+// 새로 벌어진 장면을 한 번만 연출한다.
+function playBattle(room) {
+  if (!room.coop) { setHp(COOP_HP, COOP_HP); return; }
+  const { hp, maxHp } = room.coop;
+  const event = room.lastResult || {};
+  const key = `${event.kind}${event.atMs}`;
+  if (key === battleKey) return;
+  const arrived = battleKey === null;
+  battleKey = key;
+  if (arrived || event.kind === "start") { setHp(hp, maxHp); return; }
+  const letters = Array.from(event.word || "").length;
+  const stamped = letterGap(letters || 1) * letters + 180;
+  if (event.kind === "accepted" && event.uid === BOT_UID) {
+    heal({ bar: elements.bossBar, layer: elements.effects, amount: event.points, delay: stamped });
+    setHp(hp, maxHp, stamped);
+  } else if (event.kind === "accepted" || event.kind === "stuck") {
+    const stuck = event.kind === "stuck";
+    const hit = attack({
+      word: elements.wordDisplay,
+      hero: heroOf(event.uid).querySelector(".face"),
+      character: characterOf(event.uid),
+      boss: elements.bossRobot,
+      layer: elements.effects,
+      shell: elements.shell,
+      damage: event.points,
+      critical: stuck,
+      delay: stuck ? 250 : stamped,
+    });
+    setHp(hp, maxHp, hit);
+  } else if (event.kind === "miss") {
+    strike({ hero: heroOf(event.uid).querySelector(".hero-face"), layer: elements.effects, shell: elements.shell, delay: stamped });
+  }
+}
+
 function renderPlayers() {
   const players = currentRoom?.players || [];
   for (let index = 0; index < 2; index += 1) {
@@ -299,6 +494,7 @@ function renderPlayers() {
     card.classList.toggle("ready", Boolean(player) && currentRoom.status !== "playing" && isReady(currentRoom, player.uid));
     state.classList.toggle("score", currentRoom?.status === "playing");
     name.textContent = player?.name || "?";
+    setFace(document.getElementById(`player-face-${index}`), ...(!player ? [""] : isHardBot(player.uid) ? ["robot", robotIcon()] : [characterOf(player.uid)]));
     if (!player) state.textContent = "기다리는 중";
     else if (player.left) state.textContent = "나갔어요";
     else if (currentRoom.status === "playing") state.textContent = formatPoints(currentRoom.scores?.[player.uid]);
@@ -313,6 +509,10 @@ const MARK_SVG = {
   wrong: '<svg role="img" aria-label="틀림" viewBox="0 0 32 32"><path d="M5 6L27 27M27 5L6 27"/></svg>',
 };
 
+function speakerFace() {
+  return isCoop() ? heroOf(speakerUid).querySelector(".face") : elements.gameRobot.querySelector(".face");
+}
+
 // 받아쓰기 칸에 한 글자씩 쓴다. mode: next(이어갈 글자 강조), count(카운트다운), wrong(크게 X표), empty(빈 칸)
 // 같은 단어를 다시 그리지 않으므로 연출은 단어가 바뀔 때 한 번만 나온다.
 function setWordDisplay(word, wordMode, { key = "", slam = false, points = 0, byBot = false } = {}) {
@@ -321,7 +521,7 @@ function setWordDisplay(word, wordMode, { key = "", slam = false, points = 0, by
   wordKey = nextKey;
   const chars = Array.from(word);
   elements.wordDisplay.textContent = "";
-  elements.wordDisplay.className = `word ${wordMode}`;
+  elements.wordDisplay.className = `word ${wordMode}${wordMode === "next" && !slam ? " quiet" : ""}`;
   elements.wordDisplay.style.setProperty("--n", String(chars.length));
   elements.wordDisplay.style.setProperty("--cross-delay", `${letterGap(chars.length) * chars.length + 90}ms`);
   chars.forEach((char, index) => {
@@ -336,6 +536,7 @@ function setWordDisplay(word, wordMode, { key = "", slam = false, points = 0, by
   if (slam) {
     slamWord({ word: elements.wordDisplay, layer: elements.effects, shell: elements.shell, points, wrong: wordMode === "wrong" });
     if (byBot && isDoomed()) fireEyes(elements.wordDisplay, elements.effects);
+    else if (wordMode === "next") speak(speakerFace(), chars.length);
   }
 }
 
@@ -349,7 +550,8 @@ function renderHistory(room, wrongEntry = "") {
   const entries = words.map((text, index) => ({
     text,
     mark: "right",
-    note: points[index] ? `+${points[index].toLocaleString()}` : "제시어",
+    // 협동전에서는 음수가 우리가 준 피해다.
+    note: points[index] ? `${points[index] > 0 ? "+" : "-"}${Math.abs(points[index]).toLocaleString()}` : "제시어",
   }));
   if (wrongEntry) entries.push({ text: wrongEntry, mark: "wrong", note: "" });
   entries.forEach(({ text, mark, note }, index) => {
@@ -375,11 +577,11 @@ function withDirectionParticle(syllable) {
 }
 
 // 입력창은 상대 차례에도 열어둔다. 모바일 키보드가 내려가지 않고 다음 단어를 미리 쓸 수 있다.
-function setInputState({ open, canSubmit }) {
+function setInputState({ open, canSubmit, talking = false }) {
   elements.answerForm.hidden = !open;
   elements.wordInput.disabled = !open;
   elements.submitButton.disabled = !canSubmit || submitting || actionPending;
-  elements.submitButton.textContent = submitting ? "판정 중" : "외치기";
+  elements.submitButton.textContent = submitting ? "판정 중" : talking ? "말하기" : "외치기";
 }
 
 function focusInput() {
@@ -424,7 +626,11 @@ function failureLabel(reason) {
 }
 
 function failureSentence(room) {
-  const name = playerFor(room.loserUid)?.name || "상대방";
+  return missSentence({ uid: room.loserUid, code: room.endReason });
+}
+
+function missSentence({ uid, code }) {
+  const name = playerFor(uid)?.name || "상대방";
   return {
     timeout: `${name}님이 시간 안에 못 썼어요`,
     invalid_chars: `${name}님이 쓸 수 없는 글자를 썼어요`,
@@ -434,11 +640,14 @@ function failureSentence(room) {
     not_in_dictionary: `${name}님이 사전에 없는 단어를 썼어요`,
     forfeit: `${name}님이 이번 판을 포기했어요`,
     word_limit: "단어 1,000개를 모두 이었어요",
-  }[room.endReason] || "이번 판이 끝났어요";
+    mixed_off: `${name}님이 영어나 숫자를 썼어요`,
+    hp_zero: "초인공지능을 쓰러뜨렸어요",
+  }[code] || "이번 판이 끝났어요";
 }
 
 function renderWaiting(room) {
   elements.roundChip.textContent = "";
+  if (isCoop(room)) renderBattle(room);
   setWordDisplay(" ".repeat(parseSettings(room.settings).wordLength || 3), "empty");
   renderHistory(null);
   setInputState({ open: myReady, canSubmit: false });
@@ -451,24 +660,49 @@ function renderPlaying(room) {
   const turnPlayer = playerFor(room.turnUid);
   elements.roundChip.textContent = `${room.turnNumber || 1}턴`;
   const countdown = countdownRemaining(room);
+  const event = room.lastResult || {};
+  const coop = isCoop(room);
+  const pausing = isPausing(room);
+  const finale = room.status === "ended";
+  // 제시어는 아무도 낸 단어가 아니므로 조용히 나타난다.
+  const isPrompt = !room.wordPoints?.at(-1);
+  const wordTurn = `${room.roundNumber}-${room.usedWords?.length}`;
+  const fresh = !isPrompt && !pausing && countdown <= 0 && event.kind === "accepted" && speakerKey !== wordTurn;
+  if (fresh) {
+    speakerKey = wordTurn;
+    speakerUid = event.uid;
+    const holdMs = letterGap(room.lastWord.length) * room.lastWord.length + 420;
+    speakerUntil = performance.now() + holdMs;
+    setTimeout(renderRoom, holdMs + 20);
+  }
+  if (!coop) renderTurnFace(room);
   if (countdown > 0) setWordDisplay(String(Math.min(3, Math.ceil(countdown / 1000))), "count");
+  else if (pausing && event.kind === "miss") {
+    setWordDisplay(event.word || failureLabel(event.code), "wrong", { key: room.turnSequence, slam: true });
+  } else if ((pausing || finale) && event.kind === "stuck") setWordDisplay(event.word, "plain", { key: "stuck" });
   else {
     setWordDisplay(room.lastWord || "", "next", {
-      key: room.turnSequence,
-      slam: true,
-      points: room.wordPoints?.at(-1),
-      // 제시어도 봇이 던진다.
-      byBot: Number(room.turnNumber) === 1 || room.turnUid !== BOT_UID,
+      key: wordTurn,
+      slam: !isPrompt,
+      // 협동전의 숫자는 초인공지능이 맞을 때 뜬다.
+      points: coop ? 0 : room.wordPoints?.at(-1),
+      byBot: event.uid === BOT_UID,
     });
   }
-  renderHistory(countdown > 0 ? null : room);
+  if (coop) renderBattle(room);
+  renderHistory(countdown > 0 ? null : pausing ? { ...room, usedWords: room.usedWords.slice(0, -1) } : room);
   const starts = room.allowedStarts || [];
   const hint = starts.length > 1 ? ` · ${starts[0]} 또는 ${withDirectionParticle(starts[1])} 시작` : "";
-  const whose = myTurn ? "내 차례" : `${turnPlayer?.name || "상대방"}님 차례`;
-  elements.turnMessage.textContent = countdown > 0 ? `곧 시작! 첫 순서는 ${myTurn ? "나" : `${turnPlayer?.name || "상대방"}님`}` : `${Number(room.turnNumber) === 1 ? "제시어 · " : ""}${whose}${hint}`;
-  setInputState({ open: true, canSubmit: myTurn && countdown <= 0 });
+  const whose = finale ? "" : myTurn ? "내 차례" : `${turnPlayer?.name || "상대방"}님 차례`;
+  const turnName = `${turnPlayer?.name || "상대방"}님`;
+  if (countdown > 0) elements.turnMessage.textContent = `곧 시작! 첫 순서는 ${myTurn ? "나" : turnName}`;
+  else if (pausing) elements.turnMessage.textContent = event.kind === "miss" ? missSentence(event) : "초인공지능이 막혔어요!";
+  else elements.turnMessage.textContent = `${isPrompt ? "제시어 · " : ""}${whose}${finale ? "" : hint}`;
+  const talking = coop && !myTurn && !finale;
+  setInputState({ open: true, talking, canSubmit: talking || (myTurn && countdown <= 0 && !pausing) });
   if (myTurn && focusedSequence !== room.turnSequence) {
     focusedSequence = room.turnSequence;
+    myTurnSince = performance.now();
     focusInput();
   }
   elements.controlTitle.textContent = "";
@@ -491,6 +725,10 @@ function renderEnded(room) {
   if (mode === "solo") {
     elements.resultTitle.textContent = `${myPoints}!`;
     elements.resultScore.textContent = room.soloRank ? `${partnerOf(room)?.name} 랭킹 ${room.soloRank}위` : "";
+  } else if (isCoop(room)) {
+    elements.resultTitle.textContent = room.endReason === "hp_zero" ? "승리!" : room.endReason === "word_limit" ? "무승부!" : "패배…";
+    elements.resultScore.textContent = room.players
+      .map((player) => `${player.name} 피해 ${(room.scores?.[player.uid] || 0).toLocaleString()}`).join(" · ");
   } else {
     elements.resultTitle.textContent = room.winnerUid ? `${winner?.name || "플레이어"} 승리!` : "무승부!";
     elements.resultScore.textContent = room.players
@@ -500,16 +738,20 @@ function renderEnded(room) {
   renderStartControls(room);
 }
 
-// 초인공지능을 상대하는 동안만 폐허 테마를 켜고, 화면마다 알맞은 자리에 얼굴을 둔다.
+// 초인공지능을 상대하는 동안만 폐허 테마를 켠다.
 function syncTheme() {
-  const inSetup = screen === "setup";
-  const level = inSetup ? pickedBot : parseSettings(currentRoom?.settings || readSavedSettings()).botLevel;
-  const doom = mode === "solo" && (inSetup || screen === "room") && level === "hard";
-  if (doom) {
-    const status = currentRoom?.status;
-    if (inSetup) placeRobot(elements.setupRobot, "idle");
-    else if (status === "ended") placeRobot(elements.resultRobot, currentRoom.winnerUid === BOT_UID ? "win" : "dead");
-    else placeRobot(elements.gameRobot, status === "playing" && currentRoom.turnUid === BOT_UID ? "think" : "idle");
+  let doom = false;
+  if (screen === "setup") {
+    doom = picked === "hard" || picked === "coop";
+    if (doom) placeRobot(elements.setupRobot, "idle");
+  } else if (screen === "room") {
+    // 입장하는 동안에는 들어갈 방의 설정을 미리 본다.
+    const settings = parseSettings(currentRoom?.settings
+      || (mode === "duo" && waitingPartner() ? duoRoom.settings : readSavedSettings()));
+    doom = mode === "solo" ? settings.botLevel === "hard" : settings.gameType === "coop";
+    if (doom && currentRoom && viewStatus(currentRoom) === "ended") {
+      placeRobot(elements.resultRobot, currentRoom.loserUid === BOT_UID ? "dead" : "win");
+    }
   }
   setDoom(doom, elements.effects);
 }
@@ -520,11 +762,16 @@ function renderRoom() {
   const settings = parseSettings(currentRoom.settings);
   elements.appStatus.textContent = formatRules(settings);
   elements.wordInput.placeholder = settings.wordLength === 0 ? "한국어 단어" : `${settings.wordLength}글자 단어`;
-  elements.shell.dataset.status = currentRoom.status;
-  elements.result.hidden = currentRoom.status !== "ended";
+  const status = viewStatus(currentRoom);
+  const coop = isCoop();
+  elements.shell.dataset.status = status;
+  elements.shell.dataset.game = coop ? "coop" : "versus";
+  elements.battle.hidden = !coop || status === "ended";
+  elements.result.hidden = status !== "ended";
   renderPlayers();
-  if (currentRoom.status === "playing") renderPlaying(currentRoom);
-  else if (currentRoom.status === "ended") renderEnded(currentRoom);
+  if (status === "waiting" && !coop) renderTurnFace(currentRoom);
+  if (status === "playing") renderPlaying(currentRoom);
+  else if (status === "ended") renderEnded(currentRoom);
   else renderWaiting(currentRoom);
 }
 
@@ -539,6 +786,7 @@ function renderTitle() {
   elements.soloButton.hidden = !currentUser;
   elements.duoButton.hidden = !currentUser;
   elements.rankingButton.hidden = !currentUser;
+  elements.characterButton.hidden = !currentUser;
   elements.duoButton.textContent = partner ? "들어가기" : "같이하기";
   elements.loginAction.hidden = Boolean(currentUser);
 }
@@ -553,6 +801,7 @@ function showScreen(next) {
   if (next !== "room") {
     elements.appStatus.textContent = "";
     elements.shell.dataset.status = "waiting";
+    elements.shell.dataset.game = "versus";
   }
   syncTheme();
   renderTitle();
@@ -564,6 +813,11 @@ function resetRoomState() {
   myReady = false;
   historyKey = "";
   wordKey = "";
+  speakerKey = "";
+  speakerUntil = 0;
+  battleKey = null;
+  finaleUntil = 0;
+  clearTimeout(hpTimer);
   focusedSequence = null;
   botSequence = null;
   clearTimeout(botTimer);
@@ -591,19 +845,21 @@ function ejectToTitle(notice) {
   }
 }
 
-// 난이도를 고르기 전에는 나머지 설정을 숨긴다.
-function pickBot(level) {
-  pickedBot = level;
-  if (level) elements.botLevel.value = level;
-  const waiting = mode === "solo" && !level;
-  elements.botPicker.hidden = mode !== "solo";
-  elements.botPicker.querySelectorAll("button").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.level === level));
+// 혼자하기는 난이도, 같이하기는 게임 방식을 먼저 고른다. 고르기 전에는 나머지 설정을 숨긴다.
+function pick(level) {
+  picked = level;
+  if (level) (mode === "solo" ? elements.botLevel : elements.gameType).value = level;
+  [[elements.botPicker, "solo"], [elements.typePicker, "duo"]].forEach(([picker, forMode]) => {
+    picker.hidden = mode !== forMode;
+    picker.querySelectorAll("button").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.level === level));
+    });
   });
-  elements.setupForm.classList.toggle("picking", waiting);
-  elements.settingsFields.hidden = waiting;
-  elements.setupSubmit.hidden = waiting;
+  elements.setupForm.classList.toggle("picking", !level);
+  elements.settingsFields.hidden = !level;
+  elements.setupSubmit.hidden = !level;
   elements.botField.hidden = true;
+  elements.typeField.hidden = true;
   syncTheme();
 }
 
@@ -611,7 +867,7 @@ function openSetup(nextMode) {
   mode = nextMode;
   elements.setupForm.insertBefore(elements.settingsFields, elements.setupSubmit);
   fillSettingsForm(readSavedSettings());
-  pickBot("");
+  pick("");
   elements.setupTitle.textContent = mode === "solo" ? "혼자하기" : "방 만들기";
   elements.setupSubmit.textContent = mode === "solo" ? "게임 시작" : "방 만들기";
   history.pushState({ kkungkungtta: true }, "");
@@ -686,8 +942,11 @@ function startPresence() {
   presenceUnsubscribe?.();
   presenceUnsubscribe = onSnapshot(collection(db, "presence"), (snapshot) => {
     presenceByUid = new Map(snapshot.docs.map((item) => [item.id, item.data()]));
-    if (screen === "room") renderRoom();
-    else renderTitle();
+    if (screen === "room") {
+      renderRoom();
+      // 말풍선이 제때 사라지게 한다.
+      if (isCoop()) setTimeout(renderRoom, SAY_MS + 100);
+    } else renderTitle();
   }, () => {});
 }
 
@@ -700,6 +959,10 @@ function applyRoom(room) {
   }
 
   const previous = currentRoom;
+  if (room.endReason === "hp_zero" && previous?.status === "playing") {
+    finaleUntil = performance.now() + 2_400;
+    setTimeout(renderRoom, 2_420);
+  }
   currentRoom = room;
   insideRoom = true;
   if (room.status === "playing") {
@@ -758,7 +1021,7 @@ async function enterRoom({ settings, startNow = false } = {}) {
     const displayName = localStorage.getItem("chat_nickname") || currentUser.displayName || "플레이어";
     // 직전 방에서 나가는 요청이 새 방을 지우지 않도록 끝나기를 기다린다.
     await leaving;
-    const { data } = await callRoom("join", { displayName, settings });
+    const { data } = await callRoom("join", { displayName, settings, character: myCharacter });
     minRoomStampMs = Number(data?.serverNowMs) || 0;
     if (startNow) await callRoom("start", { ready: true });
     entering = false;
@@ -816,19 +1079,25 @@ async function saveRoomSettings() {
   catch (error) { showFeedback(userMessage(error), true, 4200); }
 }
 
-// 혼자하기에서 봇의 차례가 오면 잠깐 생각하는 척한 뒤 서버에 봇의 단어를 요청한다.
+// 혼자하기와 협동전에서 봇의 차례가 오면 잠깐 생각하는 척한 뒤 서버에 봇의 단어를 요청한다.
 function scheduleBot() {
-  if (mode !== "solo" || currentRoom?.status !== "playing" || currentRoom.turnUid !== BOT_UID) return;
+  if (currentRoom?.status !== "playing" || currentRoom.turnUid !== BOT_UID) return;
   const sequence = currentRoom.turnSequence;
   if (botSequence === sequence) return;
   botSequence = sequence;
-  const isHard = parseSettings(currentRoom.settings).botLevel === "hard";
+  const coop = isCoop();
+  const isHard = isHardBot(BOT_UID);
   const opening = Number(currentRoom.turnNumber) === 1;
   // 초인공지능은 앞 단어가 나온 뒤 1~2초 안에 답한다. 왕복 시간을 감안해 조금 일찍 보낸다.
   const thinkMs = isHard
     ? 800 + Math.random() * 900
     : Math.min(Number(currentRoom.turnDurationMs) * 0.6, 1_600 + Math.random() * 1_900);
-  const waitMs = (opening ? countdownRemaining(currentRoom) + 500 : 0) + thinkMs;
+  let waitMs = (opening ? countdownRemaining(currentRoom) + 500 : 0) + thinkMs;
+  if (coop) {
+    // 공격 연출이 끝난 뒤에 답한다. 보통 방장의 화면이 진행시키고, 방장이 자리를 비우면 상대 화면이 대신한다.
+    waitMs += isPausing(currentRoom) ? Number(currentRoom.turnStartsAtMs) - serverNow() : 600;
+    if (currentRoom.hostUid !== currentUser.uid) waitMs += 3_000;
+  }
   clearTimeout(botTimer);
   botTimer = setTimeout(() => {
     callRoom("submit", { bot: true, turnSequence: sequence }).catch((error) => {
@@ -851,12 +1120,33 @@ async function submitWord(event) {
   event.preventDefault();
   if (currentRoom?.status !== "playing" || submitting) return;
   if (currentRoom.turnUid !== currentUser?.uid) {
-    showFeedback("아직 상대방 차례예요. 미리 써두는 건 괜찮아요!", false, 1600);
+    if (isCoop()) say(elements.wordInput.value);
+    else showFeedback("아직 상대방 차례예요. 미리 써두는 건 괜찮아요!", false, 1600);
     return;
   }
-  if (countdownRemaining(currentRoom) > 0) return;
+  // 말하려던 글자가 차례가 바뀌는 순간 답으로 나가지 않게 한다.
+  if (isCoop() && performance.now() - myTurnSince < 400) return;
+  await sendWord(elements.wordInput.value);
+}
 
-  const word = elements.wordInput.value;
+// 협동전에서 내 차례가 아닐 때 쓴 글자를 내 캐릭터 위에 띄운다.
+function say(value) {
+  const text = value.trim().slice(0, 20);
+  if (!text) return;
+  elements.wordInput.value = "";
+  setDoc(doc(db, "presence", currentUser.uid), { gameSay: { text, atMs: serverNow() } }, { merge: true })
+    .catch((error) => showFeedback(userMessage(error), true));
+}
+
+// 상대가 띄운 글자를 그대로 낸다. 틀린 단어면 내 목숨이 깎인다.
+function useSaying() {
+  if (!isCoop() || currentRoom?.turnUid !== currentUser.uid || submitting) return;
+  const text = sayingOf(partnerOf(currentRoom)?.uid);
+  if (text) void sendWord(text);
+}
+
+async function sendWord(word) {
+  if (countdownRemaining(currentRoom) > 0 || isPausing(currentRoom)) return;
   // 틀린 단어는 바로 패배이므로 실수로 빈 칸을 보낸 경우만 여기서 막는다.
   if (!word.trim()) return;
 
@@ -911,8 +1201,14 @@ function timerLoop() {
     elements.timerFill.style.setProperty("--left", (remaining / duration).toFixed(4));
     elements.timerFill.classList.toggle("urgent", remaining <= 3000);
     // 마감 직전에 보낸 단어가 도착할 시간을 준 뒤 시간 초과를 확정한다.
-    if (untilDeadline <= -1_500) void claimTimeout();
+    // 두 화면이 동시에 알리면 서버에서 서로 기다리느라 늦어지므로, 상대 화면은 한 박자 뒤에 대신한다.
+    if (untilDeadline <= (currentRoom.turnUid === currentUser?.uid ? -1_500 : -3_200)) void claimTimeout();
 
+    const pausing = isPausing(currentRoom);
+    if (pausing !== wasPausing) {
+      wasPausing = pausing;
+      renderRoom();
+    }
     const countdown = Math.ceil(countdownRemaining(currentRoom) / 1000);
     if (countdown !== shownCountdown) {
       shownCountdown = countdown;
@@ -926,6 +1222,16 @@ function timerLoop() {
 }
 
 elements.answerForm.addEventListener("submit", submitWord);
+elements.wordInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Tab" || event.shiftKey || elements.heroes[1].querySelector(".bubble").disabled) return;
+  if (!isCoop() || !sayingOf(partnerOf(currentRoom)?.uid)) return;
+  event.preventDefault();
+  useSaying();
+});
+elements.heroes[1].querySelector(".bubble").addEventListener("click", useSaying);
+elements.heroes[1].querySelector(".bubble").addEventListener("pointerdown", (event) => event.preventDefault());
+elements.heroes[1].querySelector(".bubble").addEventListener("mousedown", (event) => event.preventDefault());
+elements.allowProperNouns.addEventListener("change", () => { elements.mixedField.hidden = !elements.allowProperNouns.checked; });
 elements.wordInput.addEventListener("keydown", (event) => { if (event.isComposing && event.key === "Enter") event.preventDefault(); });
 // 버튼을 눌러도 입력창 포커스가 유지되어 모바일 키보드가 닫히지 않는다.
 elements.submitButton.addEventListener("pointerdown", (event) => event.preventDefault());
@@ -940,8 +1246,8 @@ elements.settingsOpen.addEventListener("click", () => {
 });
 elements.settingsClose.addEventListener("click", () => elements.settingsDialog.close());
 elements.speedUpEnabled.addEventListener("change", () => { elements.speedUpFields.hidden = !elements.speedUpEnabled.checked; });
-elements.botPicker.querySelectorAll("button").forEach((button) => {
-  button.addEventListener("click", () => pickBot(button.dataset.level));
+document.querySelectorAll(".bot-picker button").forEach((button) => {
+  button.addEventListener("click", () => pick(button.dataset.level));
 });
 elements.settingsForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -954,6 +1260,31 @@ elements.setupForm.addEventListener("submit", (event) => {
   void enterRoom({ settings, startNow: mode === "solo" });
 });
 elements.rankingButton.addEventListener("click", openRanking);
+function renderCharacters() {
+  setFace(elements.characterFace, myCharacter);
+  elements.characterList.querySelectorAll("button").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.character === myCharacter));
+  });
+}
+Object.entries(CHARACTERS).forEach(([id, name]) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.character = id;
+  button.setAttribute("aria-label", name);
+  button.innerHTML = faceSvg(id);
+  button.addEventListener("click", () => {
+    myCharacter = id;
+    localStorage.setItem(CHARACTER_KEY, id);
+    renderCharacters();
+    elements.characterDialog.close();
+  });
+  elements.characterList.appendChild(button);
+});
+renderCharacters();
+elements.characterButton.addEventListener("click", () => elements.characterDialog.showModal());
+elements.characterDialog.addEventListener("click", (event) => {
+  if (event.target === elements.characterDialog) elements.characterDialog.close();
+});
 document.querySelectorAll(".tabs button").forEach((tab) => tab.addEventListener("click", () => {
   rankingBot = tab.dataset.bot;
   renderRanking();

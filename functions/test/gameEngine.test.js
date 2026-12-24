@@ -16,6 +16,7 @@ const {
 const dictionary = require("../dictionary");
 const { pickBotWord, pickPromptWord } = require("../bot");
 const { addScore } = require("../ranking");
+const { changeHp, hpChange, isWiped, loseLife, newCoop, turnAfter } = require("../coop");
 
 test("단어를 NFC 한글 형태로 정규화한다", () => {
   assert.equal(normalizeWord("  기차표  "), "기차표");
@@ -42,6 +43,8 @@ test("설정은 서버 허용 범위로 제한된다", () => {
   assert.deepEqual(normalizeSettings({ wordLength: 0, baseTurnSeconds: 99, minTurnSeconds: 20 }), {
     wordLength: 0,
     allowProperNouns: true,
+    allowMixed: true,
+    gameType: "versus",
     botLevel: "hard",
     baseTurnSeconds: 30,
     speedUpEnabled: true,
@@ -183,4 +186,34 @@ test("영어와 숫자는 단어 중간에만 쓸 수 있다", () => {
   assert.equal(code("가-나"), "invalid_chars");
   assert.equal(normalizeWord("한글a타자"), "한글A타자");
   assert.equal(validateWordShape({ word: "가b나", usedWords: ["가B나"], wordLength: 3 }).code, "already_used");
+});
+
+test("영어와 숫자 허용을 끄면 사람도 봇도 쓸 수 없다", () => {
+  const input = { word: "코로나19바이러스", wordLength: 0, turnNumber: 2, allowProperNouns: true, dictionary };
+  assert.equal(judgeWord({ ...input, allowMixed: false }).code, "mixed_off");
+  const load = (name) => ({ words: new Set(name === "titles" ? ["가1나", "가나나"] : []) });
+  const fake = { load, hasWord: () => true, countWordsStartingWith: () => 9 };
+  const settings = normalizeSettings({ wordLength: 3, allowMixed: false });
+  for (let index = 0; index < 20; index += 1) {
+    assert.equal(pickBotWord({ room: { lastWord: "가" }, settings, dictionary: fake }), "가나나");
+  }
+});
+
+test("협동전은 사람, 사람, 초인공지능 순서로 돌고 탈락한 사람은 건너뛴다", () => {
+  const players = [{ uid: "a" }, { uid: "b" }];
+  let coop = newCoop(players);
+  assert.deepEqual(["a", "b", "bot"].map((uid) => turnAfter(players, coop, uid)), ["b", "bot", "a"]);
+  for (let index = 0; index < 3; index += 1) coop = loseLife(coop, "b");
+  assert.equal(coop.lives.b, 0);
+  assert.equal(isWiped(coop), false);
+  assert.deepEqual(["a", "b", "bot"].map((uid) => turnAfter(players, coop, uid)), ["bot", "bot", "a"]);
+  for (let index = 0; index < 3; index += 1) coop = loseLife(coop, "a");
+  assert.equal(isWiped(coop), true);
+});
+
+test("협동전에서 사람은 체력을 깎고 초인공지능은 절반만 회복한다", () => {
+  const coop = newCoop([{ uid: "a" }]);
+  assert.equal(changeHp(coop, hpChange("a", 180)).hp, 2820);
+  assert.equal(changeHp(coop, hpChange("bot", 175)).hp, 3088);
+  assert.equal(changeHp(coop, hpChange("a", 99999)).hp, 0);
 });

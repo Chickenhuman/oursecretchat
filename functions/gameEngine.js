@@ -3,6 +3,8 @@
 const DEFAULT_SETTINGS = Object.freeze({
   wordLength: 3,
   allowProperNouns: true,
+  allowMixed: true,
+  gameType: "versus",
   botLevel: "hard",
   baseTurnSeconds: 12,
   speedUpEnabled: true,
@@ -17,6 +19,7 @@ const MIN_FIRST_TURN_CONTINUATIONS = 5;
 const FAILURE_MESSAGES = Object.freeze({
   empty: "단어를 입력하지 않았어요.",
   invalid_chars: "첫 글자와 마지막 글자는 한글이어야 해요. 영어와 숫자는 중간에만 쓸 수 있어요.",
+  mixed_off: "영어와 숫자는 쓸 수 없는 설정이에요.",
   wrong_length: "설정한 글자 수와 맞지 않아요.",
   wrong_start: "이전 단어의 마지막 글자로 시작하지 않아요.",
   already_used: "이미 나온 단어예요.",
@@ -43,6 +46,8 @@ function normalizeSettings(input = {}) {
   return {
     wordLength,
     allowProperNouns: input.allowProperNouns !== false,
+    allowMixed: input.allowMixed !== false,
+    gameType: input.gameType === "coop" ? "coop" : "versus",
     botLevel: input.botLevel === "easy" ? "easy" : "hard",
     baseTurnSeconds,
     speedUpEnabled: input.speedUpEnabled !== false,
@@ -58,6 +63,10 @@ function normalizeWord(value) {
     .trim()
     .replace(/\s+/g, "")
     .toUpperCase();
+}
+
+function hasMixed(word) {
+  return /[A-Z0-9]/.test(word);
 }
 
 function getLastSyllable(word) {
@@ -89,10 +98,11 @@ function getAllowedStarts(syllable) {
   return [syllable, String.fromCharCode(HANGUL_BASE + replacement * INITIAL_BLOCK + (offset % INITIAL_BLOCK))];
 }
 
-function validateWordShape({ word, previousWord = "", usedWords = [], wordLength = 3 }) {
+function validateWordShape({ word, previousWord = "", usedWords = [], wordLength = 3, allowMixed = true }) {
   const normalized = normalizeWord(word);
   if (!normalized) return failure("empty", normalized);
   if (!/^[가-힣]([가-힣A-Z0-9]*[가-힣])?$/u.test(normalized)) return failure("invalid_chars", normalized);
+  if (!allowMixed && hasMixed(normalized)) return failure("mixed_off", normalized);
 
   const length = Array.from(normalized).length;
   if (wordLength !== 0 && length !== wordLength) return failure("wrong_length", normalized);
@@ -156,6 +166,7 @@ module.exports = {
   getLastSyllable,
   getTurnDurationMs,
   getWordScore,
+  hasMixed,
   judgeWord,
   nextPlayerUid,
   normalizeSettings,

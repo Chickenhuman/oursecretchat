@@ -47,7 +47,7 @@ export function letterGap(length) {
   return Math.max(35, Math.min(95, 620 / length));
 }
 
-function shake(target, strength, delay) {
+export function shake(target, strength, delay) {
   const frames = [0, 1, -0.8, 0.55, -0.35, 0.15, 0].map((amount, index) => ({
     transform: `translate(${amount * strength}px, ${(index % 2 ? 1 : -1) * amount * strength * 0.7}px)`,
   }));
@@ -71,10 +71,10 @@ function splash(layer, { x, y }, amount, power, delay) {
   }
 }
 
-function popPoints(layer, { x, y }, points, power, delay) {
+export function popText(layer, { x, y }, text, size, delay) {
   const label = document.createElement("b");
-  label.textContent = `+${points.toLocaleString()}`;
-  label.style.cssText = `left:${x}px;top:${y}px;font-size:${Math.min(76, 34 + power * 4)}px;opacity:0`;
+  label.textContent = text;
+  label.style.cssText = `left:${x}px;top:${y}px;font-size:${size}px;opacity:0`;
   layer.appendChild(label);
   label.animate([
     { transform: "translate(-50%, -20%) scale(.4)", opacity: 0 },
@@ -117,7 +117,9 @@ export function slamWord({ word, layer, shell, points = 0, wrong = false }) {
   ], { duration: 260, delay: finish, easing: "ease-out" });
   shake(shell, wrong ? 14 : 3 + power * 1.5, finish);
   splash(layer, center, wrong ? 0 : 6 + power * 4, power, finish);
-  if (points > 0) popPoints(layer, { x: center.x, y: box.top + 8 }, points, power, finish);
+  if (points > 0) {
+    popText(layer, { x: center.x, y: box.top + 8 }, `+${points.toLocaleString()}`, Math.min(76, 34 + power * 4), finish);
+  }
   setTimeout(() => navigator.vibrate?.(wrong ? [60, 40, 120] : 12 + power * 5), finish);
 }
 
