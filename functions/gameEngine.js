@@ -16,7 +16,7 @@ const MIN_FIRST_TURN_CONTINUATIONS = 5;
 
 const FAILURE_MESSAGES = Object.freeze({
   empty: "단어를 입력하지 않았어요.",
-  invalid_chars: "한글 음절로만 된 단어를 입력해야 해요.",
+  invalid_chars: "첫 글자와 마지막 글자는 한글이어야 해요. 영어와 숫자는 중간에만 쓸 수 있어요.",
   wrong_length: "설정한 글자 수와 맞지 않아요.",
   wrong_start: "이전 단어의 마지막 글자로 시작하지 않아요.",
   already_used: "이미 나온 단어예요.",
@@ -56,7 +56,8 @@ function normalizeWord(value) {
   return String(value ?? "")
     .normalize("NFC")
     .trim()
-    .replace(/\s+/g, "");
+    .replace(/\s+/g, "")
+    .toUpperCase();
 }
 
 function getLastSyllable(word) {
@@ -91,7 +92,7 @@ function getAllowedStarts(syllable) {
 function validateWordShape({ word, previousWord = "", usedWords = [], wordLength = 3 }) {
   const normalized = normalizeWord(word);
   if (!normalized) return failure("empty", normalized);
-  if (!/^[가-힣]+$/u.test(normalized)) return failure("invalid_chars", normalized);
+  if (!/^[가-힣]([가-힣A-Z0-9]*[가-힣])?$/u.test(normalized)) return failure("invalid_chars", normalized);
 
   const length = Array.from(normalized).length;
   if (wordLength !== 0 && length !== wordLength) return failure("wrong_length", normalized);

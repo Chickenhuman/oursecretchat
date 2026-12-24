@@ -427,7 +427,7 @@ function failureSentence(room) {
   const name = playerFor(room.loserUid)?.name || "상대방";
   return {
     timeout: `${name}님이 시간 안에 못 썼어요`,
-    invalid_chars: `${name}님이 한글이 아닌 글자를 썼어요`,
+    invalid_chars: `${name}님이 쓸 수 없는 글자를 썼어요`,
     wrong_length: `${name}님이 글자 수를 틀렸어요`,
     wrong_start: `${name}님이 이어지지 않는 단어를 썼어요`,
     already_used: `${name}님이 이미 나온 단어를 썼어요`,

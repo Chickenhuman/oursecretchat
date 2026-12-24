@@ -174,3 +174,13 @@ test("랭킹은 봇별로 점수순이고 50위까지만 남긴다", () => {
   assert.equal(rank, 1);
   assert.equal(boards.hard.length, 50);
 });
+
+test("영어와 숫자는 단어 중간에만 쓸 수 있다", () => {
+  const code = (word) => validateWordShape({ word, wordLength: 0 }).code || "ok";
+  assert.equal(code("코로나19바이러스"), "ok");
+  assert.equal(code("코로나19"), "invalid_chars");
+  assert.equal(code("19세기"), "invalid_chars");
+  assert.equal(code("가-나"), "invalid_chars");
+  assert.equal(normalizeWord("한글a타자"), "한글A타자");
+  assert.equal(validateWordShape({ word: "가b나", usedWords: ["가B나"], wordLength: 3 }).code, "already_used");
+});

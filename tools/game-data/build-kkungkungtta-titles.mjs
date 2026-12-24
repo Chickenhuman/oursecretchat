@@ -26,8 +26,10 @@ for (const file of files) {
     const word = line
       .normalize("NFC")
       .replace(/[\s_]*\([^()]*\)\s*$/u, "") // "사과(과일)" 같은 동음이의 설명
-      .replace(/[\s_\p{P}\p{S}]+/gu, "");
-    if (!/^[가-힣]+$/u.test(word) || word.length < 2 || word.length > MAX_LENGTH) continue;
+      .replace(/[\s_\p{P}\p{S}]+/gu, "")
+      .toUpperCase(); // 게임도 입력을 대문자로 바꿔 비교한다
+    // 이어갈 수 있도록 처음과 끝은 한글이어야 한다. 영어와 숫자는 중간에만 온다.
+    if (!/^[가-힣]([가-힣A-Z0-9]*[가-힣])?$/u.test(word) || word.length < 2 || word.length > MAX_LENGTH) continue;
     if (known.has(word) || titles.has(word)) continue;
     titles.add(word);
     added += 1;
