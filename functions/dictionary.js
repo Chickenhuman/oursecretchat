@@ -5,7 +5,8 @@ const { join } = require("node:path");
 const { gunzipSync } = require("node:zlib");
 
 // 단어 목록은 외부 API를 거치지 않고 메모리에서 바로 판정한다.
-// words: 표준국어대사전 표제어, titles: 위키 문서 제목(고유명사 허용일 때만 사용, words와 겹치지 않음)
+// words: 표준국어대사전, 우리말샘, 위키낱말사전 표제어, titles: 위키 문서 제목(고유명사 허용일 때만 사용, words와 겹치지 않음)
+// common: words 중 자막에 자주 나온 단어, 많이 쓰인 순(놓친 단어를 보여줄 때만 사용)
 const lists = {};
 
 function load(name) {

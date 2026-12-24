@@ -8,10 +8,12 @@ const MISTAKE_AFTER_TURN = 6;
 const MISTAKE_CHANCE = 0.12;
 // 이어갈 단어가 이만큼은 있는 단어를 먼저 고른다. 봇이나 제시어 때문에 한방으로 끝나지 않게 한다.
 const FRIENDLY_CONTINUATIONS = { easy: 30, hard: 5 };
-// 보스전의 난이도별 단어. mean은 국어사전에 이어갈 단어가 있긴 하지만 몇 개 안 되는 단어다.
+// 보스전의 난이도별 단어. mean과 cruel은 국어사전에 이어갈 단어가 있긴 하지만 몇 개 안 되는 단어를 chance의 확률로 낸다.
 const KIND_CONTINUATIONS = 100;
-const MEAN_RANGE = [8, 60];
-const MEAN_CHANCE = 0.5;
+const TRAPS = {
+  mean: { range: [8, 60], chance: 0.5 },
+  cruel: { range: [5, 40], chance: 0.6 },
+};
 const PROMPT_CONTINUATIONS = 100;
 const FREE_LENGTH_LIMIT = 4;
 
@@ -44,10 +46,11 @@ function pickBotWord({ room, settings, dictionary, random = Math.random, words =
   if (!candidates.length && botLevel === "hard" && allowProperNouns) candidates = findIn("titles");
   if (!candidates.length) return "";
 
-  if (words === "mean" && random() < MEAN_CHANCE) {
+  const trap = TRAPS[words];
+  if (trap && random() < trap.chance) {
     const mean = candidates.filter((word) => {
       const count = continuations(word, wordLength, dictionary, false);
-      return count >= MEAN_RANGE[0] && count <= MEAN_RANGE[1];
+      return count >= trap.range[0] && count <= trap.range[1];
     });
     if (mean.length) return pickRandom(mean, random);
   }

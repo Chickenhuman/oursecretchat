@@ -55,7 +55,7 @@ const BOT_UID = "bot";
 const CHARACTER_KEY = "kkungkungtta_character";
 const COOP_LIVES = 3;
 // 대기 화면에 보여줄 한 사람 몫의 체력. functions/coop.js와 같아야 한다.
-const BOSS_HP = { easy: 1200, normal: 1500, hard: 2000, endless: 1000 };
+const BOSS_HP = { easy: 1200, normal: 2000, hard: 2400, endless: 1000 };
 const BOSS_LEVELS = { easy: "쉬움", normal: "보통", hard: "어려움", endless: "무한" };
 // 캐릭터 말풍선이 떠 있는 시간
 const SAY_MS = 10_000;
@@ -116,6 +116,7 @@ const elements = {
   gameScreen: document.getElementById("game-screen"),
   result: document.getElementById("result"),
   resultTitle: document.getElementById("result-title"),
+  missed: document.getElementById("missed"),
   resultCopy: document.getElementById("result-copy"),
   loading: document.getElementById("loading"),
   loadingMessage: document.getElementById("loading-message"),
@@ -859,6 +860,35 @@ function renderEnded(room) {
   renderStartControls(room);
 }
 
+// 판이 끝나면 마지막 단어에 이을 수 있었던 단어를 알려준다.
+function renderMissed(room) {
+  const missed = room?.missed;
+  elements.missed.hidden = !missed;
+  elements.missed.textContent = "";
+  if (!missed) return;
+  const { starts, count, words } = missed;
+  const strong = (text) => Object.assign(document.createElement("b"), { textContent: text });
+  const title = document.createElement("p");
+  starts.forEach((start, index) => title.append(index ? " 또는 " : "", strong(start)));
+  const particle = withDirectionParticle(starts.at(-1)).slice(1);
+  title.append(`${particle} ${!count ? "시작하는 단어는 없었어요" : count <= words.length ? `${count}개뿐이었어요` : "이런 단어가 있었어요"}`);
+  elements.missed.append(title);
+  if (words.length) {
+    const list = document.createElement("ul");
+    list.dataset.long = String(words.some((word) => word.length > 4));
+    words.forEach((word) => {
+      const item = document.createElement("li");
+      item.append(strong(word[0]), word.slice(1));
+      list.append(item);
+    });
+    elements.missed.append(list);
+  }
+  const rest = count - words.length;
+  const note = !count ? (room.loserUid === BOT_UID ? "한방단어로 이겼어요!" : "한방단어에 당했어요!")
+    : rest > 0 ? `이 밖에 ${rest.toLocaleString()}개` : "";
+  if (note) elements.missed.append(Object.assign(document.createElement("small"), { textContent: note }));
+}
+
 // 초인공지능을 상대하는 동안만 폐허 테마를 켠다.
 function syncTheme(onPaint) {
   let doom = false;
@@ -936,6 +966,7 @@ function renderRoom() {
   elements.shell.dataset.game = coop ? "coop" : mode === "duo" ? "duel" : "versus";
   elements.battle.hidden = !coop || status === "ended";
   elements.result.hidden = status !== "ended";
+  renderMissed(status === "ended" ? currentRoom : null);
   renderPlayers();
   if (status === "waiting" && !coop) renderTurnFace(currentRoom);
   if (status === "playing") renderPlaying(currentRoom);

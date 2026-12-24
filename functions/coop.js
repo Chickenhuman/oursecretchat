@@ -7,8 +7,8 @@ const START_LIVES = 3;
 // hp: 한 사람 몫의 체력, heal: 단어 점수 중 회복하는 비율, time: 제한 시간 배율, words: 초인공지능이 고르는 단어
 const LEVELS = {
   easy: { hp: 1200, heal: 0.4, time: 1, words: "kind" },
-  normal: { hp: 1500, heal: 0.45, time: 0.9, words: "normal" },
-  hard: { hp: 2000, heal: 0.5, time: 0.75, words: "mean" },
+  normal: { hp: 2000, heal: 0.5, time: 0.75, words: "mean" },
+  hard: { hp: 2400, heal: 0.55, time: 0.65, words: "cruel" },
 };
 // 아무리 빨라져도 이보다 짧아지지 않는다.
 const MIN_TURN_MS = 2_500;

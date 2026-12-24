@@ -16,6 +16,7 @@ const {
 } = require("./gameEngine");
 const dictionary = require("./dictionary");
 const { BOT_NAMES, BOT_UID, pickBotWord, pickPromptWord } = require("./bot");
+const { findMissedWords } = require("./missed");
 const { addScore } = require("./ranking");
 const { STUCK_EXTRA, changeHp, coopTurnMs, hpChange, humansOf, isWiped, loseLife, newCoop, nextStage, turnAfter } = require("./coop");
 
@@ -188,6 +189,7 @@ function newRoom({ hostUid, players, settings, now }) {
     loserUid: null,
     endReason: null,
     failureWord: "",
+    missed: null,
     lastResult: null,
     slip: null,
     createdAt: FieldValue.serverTimestamp(),
@@ -306,6 +308,8 @@ function endRoundFields({ room, loserUid, code, message, now, word = "" }) {
     loserUid,
     endReason: code,
     failureWord: word,
+    // 스스로 포기한 판에는 놓친 단어를 보여주지 않는다.
+    missed: code === "forfeit" ? null : findMissedWords({ room, settings: normalizeSettings(room.settings), dictionary }),
     turnUid: null,
     turnStartsAtMs: null,
     turnDeadlineMs: null,
@@ -453,6 +457,7 @@ exports.startKungKungTta = onCall({ ...callableOptions, memory: "512MiB" }, (req
     loserUid: null,
     endReason: null,
     failureWord: "",
+    missed: null,
     pendingSubmission: FieldValue.delete(),
     lastResult: { kind: "start", message: `${playerName(room, turnUid)}님부터 시작해요!`, atMs: now },
     ...nowFields(now),
@@ -591,7 +596,8 @@ exports.submitKungKungTtaWord = onCall({ ...callableOptions, memory: "1GiB" }, a
   });
 });
 
-exports.claimKungKungTtaTimeout = onCall({ ...callableOptions, memory: "512MiB" }, (request) => withRoom(request, ({ room, update }) => {
+// 놓친 단어를 찾느라 고유명사 목록까지 읽으므로 메모리를 넉넉히 잡는다.
+exports.claimKungKungTtaTimeout = onCall({ ...callableOptions, memory: "1GiB" }, (request) => withRoom(request, ({ room, update }) => {
   const now = Date.now();
   if (room.status !== "playing") return { timedOut: false, serverNowMs: now };
 

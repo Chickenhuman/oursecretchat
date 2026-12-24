@@ -103,7 +103,11 @@ test("두음법칙으로 바뀐 글자도 이어갈 수 있다", () => {
 
 test("내장 사전으로 단어를 판정한다", () => {
   for (const word of ["개나리", "자동차", "기차표", "사과", "컴퓨터"]) assert.equal(dictionary.hasWord(word), true, word);
-  for (const word of ["표고버", "가나다라", "", "개나리01"]) assert.equal(dictionary.hasWord(word), false, word);
+  for (const word of ["표고버", "뷁뷁뷁", "", "개나리01"]) assert.equal(dictionary.hasWord(word), false, word);
+});
+
+test("우리말샘과 위키낱말사전의 단어는 고유명사를 꺼도 인정한다", () => {
+  for (const word of ["갓생", "점메추", "저메추", "혼밥", "워라밸"]) assert.equal(dictionary.hasWord(word), true, word);
 });
 
 test("고유명사는 허용했을 때만 인정한다", () => {
@@ -216,15 +220,15 @@ test("협동전은 사람, 사람, 초인공지능 순서로 돌고 탈락한 �
 
 test("협동전에서 사람은 체력을 깎고 초인공지능은 절반만 회복한다", () => {
   const coop = newCoop([{ uid: "a" }, { uid: "b" }]);
-  assert.equal(changeHp(coop, hpChange(coop, "a", 180)).hp, 2820);
-  assert.equal(changeHp(coop, hpChange(coop, "bot", 175)).hp, 3079);
+  assert.equal(changeHp(coop, hpChange(coop, "a", 180)).hp, 3820);
+  assert.equal(changeHp(coop, hpChange(coop, "bot", 175)).hp, 4088);
   assert.equal(changeHp(coop, hpChange(coop, "a", 99999)).hp, 0);
 });
 
 test("보스전은 혼자서 봇과 번갈아 하고 체력도 한 사람 몫이다", () => {
   const players = [{ uid: "a" }, { uid: "bot" }];
   const coop = newCoop(players);
-  assert.equal(coop.hp, 1500);
+  assert.equal(coop.hp, 2000);
   assert.deepEqual(coop.lives, { a: 3 });
   assert.equal(turnAfter(players, coop, "a"), "bot");
   assert.equal(turnAfter(players, coop, "bot"), "a");
@@ -234,7 +238,7 @@ test("보스 난이도가 오를수록 체력과 회복이 늘고 시간이 준�
   const [easy, normal, hard] = ["easy", "normal", "hard"].map((level) => newCoop([{ uid: "a" }], level));
   assert.ok(easy.hp < normal.hp && normal.hp < hard.hp);
   assert.ok(easy.heal < normal.heal && normal.heal < hard.heal);
-  assert.deepEqual([easy, normal, hard].map((coop) => coopTurnMs(12000, coop)), [12000, 10800, 9000]);
+  assert.deepEqual([easy, normal, hard].map((coop) => coopTurnMs(12000, coop)), [12000, 9000, 7800]);
   assert.equal(coopTurnMs(3000, hard), 2500);
   assert.equal(coopTurnMs(12000, null), 12000);
 });
@@ -249,12 +253,12 @@ test("무한 모드는 단계마다 강해지고 목숨을 하나씩 돌려준�
   assert.ok(next.hp > coop.maxHp && next.heal > coop.heal && next.time < coop.time);
 });
 
-test("어려운 보스는 이을 단어가 있지만 적은 단어를 낸다", () => {
+for (const [words, min, max] of [["mean", 8, 60], ["cruel", 5, 40]]) test(`보스의 ${words} 단어는 이을 단어가 있지만 적다`, () => {
   const settings = normalizeSettings({ wordLength: 3 });
   for (let index = 0; index < 5; index += 1) {
-    const word = pickBotWord({ room: { lastWord: "바나나" }, settings, dictionary, words: "mean", random: () => index / 15 });
+    const word = pickBotWord({ room: { lastWord: "바나나" }, settings, dictionary, words, random: () => index / 15 });
     const count = dictionary.countWordsStartingWith(getAllowedStarts(word.at(-1)), 3);
-    assert.ok(count >= 8 && count <= 60, `${word} ${count}`);
+    assert.ok(count >= min && count <= max, `${word} ${count}`);
   }
 });
 
